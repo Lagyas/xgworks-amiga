@@ -52,6 +52,8 @@ XGWorksLite - the window
              Under the parts: the song's reverb and chorus type and return
              (XG System Effect, or GS macros for a GS song), saved the same way.
              An .XWS song is saved as <name>.mid next to it.
+             Style blocks and WAVE tracks of an .XWS are neither played nor
+             saved (the first save keeps them in the .bak).
 
   Lyrics...  the karaoke window: the chord now (highlighted) and the next
              ones, the line being sung with the sung part highlighted, and

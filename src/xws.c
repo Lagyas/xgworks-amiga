@@ -81,8 +81,9 @@ static int item_cmp(const void *a, const void *b)
     return x->seq < y->seq ? -1 : (x->seq > y->seq);
 }
 
-/* The events of block `b` (n bytes, file offset base) shifted by `start`; has_name set on a track name. */
-static int block(Items *it, const uint8_t *src, size_t base, size_t n, uint32_t start, uint32_t *seq, int *has_name)
+/* The events of block `b` (n bytes, file offset base) shifted by `start`; has_name set on a track name,
+ * xg counts XGworks' own events (WAVE, MCI, Syng …: not MIDI, left out). */
+static int block(Items *it, const uint8_t *src, size_t base, size_t n, uint32_t start, uint32_t *seq, int *has_name, uint32_t *xg)
 {
     const uint8_t *b = src + base;
     size_t i = 0;
@@ -125,6 +126,33 @@ static int block(Items *it, const uint8_t *src, size_t base, size_t n, uint32_t 
             if (!add(it, &x)) return 0;
             continue;
         }
+        if (st >= 0x10 && st < 0x70) {
+            /* XGworks' own events, no running status (as the core's parse_s4wb):
+             * 0x1n / 0x2n 4 bytes, 0x3n 3, 0x4n WAVE gate + name, 0x5n MCI
+             * file + command, 0x6n Syng 6 bytes + data */
+            size_t j = i + 1;
+            uint32_t l;
+            switch (st & 0xF0) {
+            case 0x10: case 0x20: j += 4; break;
+            case 0x30: j += 3; break;
+            case 0x40:
+                j += 4;
+                if (j <= n) { l = varlen(b, n, &j); j += l; }
+                break;
+            case 0x50:
+                l = varlen(b, n, &j); j += l;
+                if (j <= n) { l = varlen(b, n, &j); j += l; }
+                break;
+            default:
+                j += 6;
+                if (j <= n) { l = varlen(b, n, &j); j += l; }
+                break;
+            }
+            if (j > n) break;
+            i = j;
+            (*xg)++;
+            continue;
+        }
         if (st & 0x80) { running = st; i++; }
         else if (!running) break;
         st = running;
@@ -162,6 +190,27 @@ static size_t cstring(const uint8_t *p, size_t n, size_t i, size_t *start, size_
     return i + l;
 }
 
+int xws_extras(const uint8_t *d, size_t n)
+{
+    size_t p;
+    int r = 0;
+    for (p = 0; p + 8 <= n;) {
+        uint32_t len = be32(d + p + 4);
+        size_t e = p + 8 + len > n ? n : p + 8 + len;
+        if (!memcmp(d + p, "S4SB", 4)) r |= XWS_STYLE;
+        if (!memcmp(d + p, "S4WV", 4) && len > 4) r |= XWS_WAVES;
+        if (!memcmp(d + p, "S4WB", 4) && !(r & XWS_OWN)) {
+            Items it = {NULL, 0, 0};
+            uint32_t seq = 0, xg = 0;
+            int nm = 0;
+            if (block(&it, d, p + 8, e - (p + 8), 0, &seq, &nm, &xg) && xg) r |= XWS_OWN;
+            free(it.v);
+        }
+        p += 8 + (size_t)len;
+    }
+    return r;
+}
+
 uint8_t *xws_to_smf(const uint8_t *d, size_t n, size_t *out_n)
 {
     size_t p = 0, *blk_off = NULL, *blk_len = NULL;
@@ -194,14 +243,14 @@ uint8_t *xws_to_smf(const uint8_t *d, size_t n, size_t *out_n)
         if (!memcmp(d + p, "S4WT", 4) && e > p + 8 && d[p + 8] != 0) {
             const uint8_t *pay = d + p + 8;
             size_t pn = e - (p + 8), i = 0x20, ns, nl, j, ps, pl;
-            uint32_t seq = 0, k;
+            uint32_t seq = 0, k, xg = 0;
             int has_name = 0;
             it.n = 0;
             i = cstring(pay, pn, i, &ns, &nl);
             /* the track's own placement, then each named part's (as parse_s4wt) */
             if (i + 14 <= pn) {
                 uint32_t bi = be32(pay + i + 10);
-                if (bi < nblk && !block(&it, d, blk_off[bi], blk_len[bi], be32(pay + i + 2), &seq, &has_name)) goto fail;
+                if (bi < nblk && !block(&it, d, blk_off[bi], blk_len[bi], be32(pay + i + 2), &seq, &has_name, &xg)) goto fail;
             }
             i += 32;
             while (i + 14 <= pn) {
@@ -209,10 +258,11 @@ uint8_t *xws_to_smf(const uint8_t *d, size_t n, size_t *out_n)
                 j = cstring(pay, pn, i, &ps, &pl);
                 if (!pl || j + 14 > pn) break;
                 bi = be32(pay + j + 10);
-                if (bi < nblk && !block(&it, d, blk_off[bi], blk_len[bi], be32(pay + j + 2), &seq, &has_name)) goto fail;
+                if (bi < nblk && !block(&it, d, blk_off[bi], blk_len[bi], be32(pay + j + 2), &seq, &has_name, &xg)) goto fail;
                 i = j + 32;
             }
-            if (it.n) {
+            /* a track of only XGworks' own events (a WAVE track) stays, named, as in the core */
+            if (it.n || xg) {
                 size_t h = o.n;
                 uint32_t last = 0, tl;
                 static const uint8_t mtrk[8] = {'M', 'T', 'r', 'k', 0, 0, 0, 0};

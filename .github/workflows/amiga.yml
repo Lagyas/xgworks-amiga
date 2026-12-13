@@ -31,6 +31,13 @@ jobs:
           head -3 build/vx-host.txt; grep -c . build/vx-host.txt
           grep "^f" build/vx-host.txt; grep "^f" build/vx-amiga.txt || true
           diff build/vx-host.txt build/vx-amiga.txt && echo "Voice lists on 68020 = PC build: OK"
+          # an .XWS with XGworks' own events (WAVE, MCI) and a WAV file in it,
+          # made by XGWorks NextGen (tools/refdump --wavexws); reference = its export
+          build/xws2mid tools/fixtures/wave.xws build/wave-host.mid | tee build/wave-host.txt
+          cmp build/wave-host.mid tools/fixtures/wave-core.mid && echo "XWS with WAVE events, PC = core: OK"
+          grep -qx "extras 6" build/wave-host.txt
+          vamos --cpu 68020 XWS2Mid tools/fixtures/wave.xws build/wave-amiga.mid
+          cmp build/wave-amiga.mid tools/fixtures/wave-core.mid && echo "XWS with WAVE events, 68020 = core: OK"
       - name: Package
         run: |
           mkdir -p "out/XGWorks Lite"

@@ -10,7 +10,11 @@ HOSTCC  ?= cc
 
 LITE    = src/main.c src/app.c src/player.c src/mixer.c src/fx.c src/xws.c src/gui_mui.c src/gui_gadtools.c src/mixwin_mui.c src/mixwin_gt.c src/karawin.c src/edwin.c src/pianoroll.c src/rollops.c src/drumwin.c src/drumops.c src/lyrwin.c src/lyrtools.c src/editors.c src/xgmwin.c src/voices.c src/lyredwin.c src/staffwin.c src/jobwin.c src/jobs.c src/trackview.c src/transport.c src/midisetup.c src/screen.c src/pal.c src/blocks.c src/xwswrite.c src/edit.c src/edtext.c src/lyrics.c src/textmap.c src/textmap_data.c src/smf.c src/midiout_amiga.c
 
-all: XGPlay XGWorksLite VxDump
+all: XGPlay XGWorksLite VxDump XWS2Mid
+
+# the .XWS reading on the 68k (run in vamos against the core's export)
+XWS2Mid: tools/xws2mid.c src/xws.c src/xws.h
+	$(CC) $(CFLAGS) -o $@ tools/xws2mid.c src/xws.c
 
 # the voice list reading on the 68k (run in vamos against the PC build)
 VxDump: tools/vxdump.c src/voices.c src/drumops.c src/rollops.c src/edit.c src/mixer.c src/fx.c src/smf.c src/voices.h
@@ -38,6 +42,6 @@ host: $(SRC) src/smf.h src/mixer.c tools/test_mixer.c
 	$(HOSTCC) -O2 -Wall -Wextra -std=c99 -o build/test_lyrics tools/test_lyrics.c src/smf.c src/lyrics.c src/textmap.c src/textmap_data.c
 
 clean:
-	rm -rf XGPlay XGWorksLite VxDump build
+	rm -rf XGPlay XGWorksLite VxDump XWS2Mid build
 
 .PHONY: all host clean

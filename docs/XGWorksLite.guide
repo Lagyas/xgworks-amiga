@@ -484,6 +484,12 @@ Songs of Yamaha XGworks (.XWS) are listed, played and edited like MIDI
 files, with their blocks (parts) and track settings. Save writes them as
 .XWS again (as XGWorks NextGen does: one block chunk per block); Save as
 with another name chooses .XWS or MIDI by the name.
+
+What XGworks / XGWorks NextGen songs can hold beyond MIDI - style blocks,
+WAVE tracks (WAVE and MCI events, WAV files carried in the song) - is
+skipped: not played and not saved again. The song line then says
+"(style blocks / WAVE: not played)", and the first save, which keeps the
+old file as <name>.bak, says that they stay only in the .bak.
 @endnode
 
 @node Output "MIDI output"

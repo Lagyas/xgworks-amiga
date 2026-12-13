@@ -1,5 +1,5 @@
 /* .XWS -> MIDI with the C code of XGWorks Lite (for the comparison with the Rust core).
- *   xws2mid in.xws out.mid */
+ *   xws2mid in.xws out.mid      prints "extras N" (xws_extras: 1 style blocks, 2 WAVE / MCI events, 4 WAV files) */
 #include <stdio.h>
 #include <stdlib.h>
 #include "../src/xws.h"
@@ -19,5 +19,6 @@ int main(int argc, char **argv)
     if (!(f = fopen(argv[2], "wb"))) return 10;
     fwrite(m, 1, mn, f);
     fclose(f);
+    printf("extras %d\n", xws_extras(b, (size_t)n));
     return 0;
 }

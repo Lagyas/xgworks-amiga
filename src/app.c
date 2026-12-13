@@ -312,6 +312,7 @@ int app_load(App *a, int k)
         return 0;
     }
     a->is_xws = xws_is(data, (size_t)size);
+    a->xws_extra = a->is_xws ? xws_extras(data, (size_t)size) : 0;
     if (a->is_xws) {
         /* an XGworks song: read as the MIDI file XGWorks NextGen would export
            (its blocks and track headers are taken below) */
@@ -350,7 +351,8 @@ int app_load(App *a, int k)
     {
         char t[16];
         app_time(t, a->len_us);
-        snprintf(a->info, sizeof a->info, "%s - format %u, %u tracks, %s", a->names[k], a->song.format, a->song.ntracks, t);
+        snprintf(a->info, sizeof a->info, "%s - format %u, %u tracks, %s%s", a->names[k], a->song.format, a->song.ntracks, t,
+                 a->xws_extra ? " (style blocks / WAVE: not played)" : "");
     }
     return 1;
 }
@@ -516,9 +518,10 @@ int app_save(App *a)
     char path[512], bak[520];
     uint8_t *nb;
     size_t n;
-    int k = a->cur;
+    int k = a->cur, lost;
     BPTR l;
     if (k < 0) return 0;
+    lost = a->xws_extra;
     if (!mx_any_touched(&a->mx) && !a->dirty) {
         snprintf(a->info, sizeof a->info, "Nothing changed.");
         return 0;
@@ -584,7 +587,7 @@ int app_save(App *a)
             if (!ci_cmp(a->names[k], saved)) break;
         if (k >= a->count || !app_load(a, k)) return 0;
         (void)was_xws;
-        snprintf(a->info, sizeof a->info, "Saved as %s.", saved);
+        snprintf(a->info, sizeof a->info, lost ? "Saved as %s (without the style blocks / WAVE data)." : "Saved as %s.", saved);
         return 1;
     }
     {
@@ -594,7 +597,7 @@ int app_save(App *a)
         memcpy(a->mx.mute, keep.mute, sizeof keep.mute);
         memcpy(a->mx.solo, keep.solo, sizeof keep.solo);
     }
-    snprintf(a->info, sizeof a->info, "%s saved (the old one: .bak).", a->names[k]);
+    snprintf(a->info, sizeof a->info, lost ? "%s saved without the style blocks / WAVE data (all in the .bak)." : "%s saved (the old one: .bak).", a->names[k]);
     return 1;
 }
 

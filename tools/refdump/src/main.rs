@@ -12,6 +12,33 @@ fn main() {
         std::fs::write(&args[3], xgworks_core::export_named(&data)).expect("write");
         return;
     }
+    if args.len() == 4 && args[1] == "--wavexws" {
+        // a song with XGworks' own events: a WAVE event and an MCI event in the
+        // middle of the first note track's block (status 0x4n / 0x5n, no
+        // running status), and a WAVE track with its file carried in the song
+        use xgworks_core::wave::{self, WaveEvent, WaveFile};
+        use xgworks_core::{EditTrack, Event};
+        let data = std::fs::read(&args[2]).expect("read");
+        let (mut tracks, ppqn) = xgworks_core::edit_model(&data);
+        let ti = tracks.iter().position(|t| t.notes.len() > 4).expect("a track with notes");
+        let mid = tracks[ti].notes[tracks[ti].notes.len() / 2].tick;
+        tracks[ti].others.push(wave::wave_event(mid, &WaveEvent { port: 0, gate: 960, file: r"C:\XG\take.wav".into() }));
+        let mut mci = vec![4u8];
+        mci.extend(b"a.mp");
+        mci.push(4);
+        mci.extend(b"play");
+        tracks[ti].others.push(Event::Xg { t: mid + 1, status: 0x50, data: mci });
+        tracks[ti].others.sort_by_key(|e| e.t());
+        let mut w = EditTrack { name: "Wave".into(), ..Default::default() };
+        w.set_track_type(2);
+        w.set_wav_vol(100);
+        w.others.push(wave::wave_event(0, &WaveEvent { port: 0, gate: 1920, file: "take.wav".into() }));
+        tracks.push(w);
+        let pcm = wave::Pcm { rate: 22050, channels: 1, samples: vec![0.0; 2205] };
+        tracks[0].waves.push(WaveFile { name: "take.wav".into(), data: wave::encode_wav(&pcm) });
+        std::fs::write(&args[3], xgworks_core::write_xws(&tracks, ppqn)).expect("write");
+        return;
+    }
     if args.len() == 4 && args[1] == "--toxws" {
         let data = std::fs::read(&args[2]).expect("read");
         let (tracks, ppqn) = xgworks_core::edit_model(&data);

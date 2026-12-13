@@ -39,6 +39,7 @@ typedef struct {
     int screen;            /* the Screen setting (screen.h: 0 Workbench, 16 / 32 / 256 colours) */
     int std_user;          /* the sound standard chosen in the XGM editor (VX_XG ...), -1 = by the song */
     int is_xws;            /* the loaded song is an .XWS (saved as .mid) */
+    int xws_extra;         /* xws_extras() of the loaded .XWS: not played, not saved */
     EdSong ed;             /* the song as it is edited */
     EdSong undo[UNDOS];    /* before the last edits (ring) */
     int nundo, undo_top;
