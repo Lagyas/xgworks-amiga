@@ -4,7 +4,9 @@
  * / drag draws a note), Erase. Keys: Del deletes, cursor up / down moves the
  * selection a half-tone (Shift: an octave), left / right a grid step, A
  * selects all, C copies the selection a bar later, + / - zoom. A click on the
- * keyboard plays the key. Under the notes the velocities. */
+ * keyboard plays the key. Under the notes the velocities: dragging there
+ * with Select selects the notes starting in that time range (XGworks'
+ * control section selection; Shift adds, a click selects none). */
 #include <exec/types.h>
 #include <intuition/intuition.h>
 #include <intuition/gadgetclass.h>
@@ -32,7 +34,7 @@ extern struct Library *GadToolsBase;
 
 enum { R_TOOL = 1, R_GRID, R_CH, R_VEL, R_HOUT, R_HIN, R_VOUT, R_VIN, R_UNDO, R_HPROP, R_VPROP };
 enum { TOOL_SELECT, TOOL_DRAW, TOOL_ERASE };
-enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_RUBBER, DRAG_DRAW, DRAG_KEY };
+enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_RUBBER, DRAG_DRAW, DRAG_KEY, DRAG_LANE };
 
 static struct Window *rw;
 static struct Gadget *rgl, *rg_vel, *hprop, *vprop;
@@ -402,6 +404,12 @@ static void drag_xor(App *a)
     long dt = 0, dd = 0;
     int dk = 0;
     SetDrMd(rp, COMPLEMENT);
+    if (drag == DRAG_LANE) {
+        /* the time range over the velocity lane */
+        Move(rp, dx0, vy0); Draw(rp, dx1, vy0); Draw(rp, dx1, vy1); Draw(rp, dx0, vy1); Draw(rp, dx0, vy0);
+        SetDrMd(rp, JAM1);
+        return;
+    }
     if (drag == DRAG_RUBBER) {
         Move(rp, dx0, dy0); Draw(rp, dx1, dy0); Draw(rp, dx1, dy1); Draw(rp, dx0, dy1); Draw(rp, dx0, dy0);
         SetDrMd(rp, JAM1);
@@ -535,6 +543,15 @@ int pr_handle(App *a)
                     drag = DRAG_KEY;
                     break;
                 }
+                if (tool == TOOL_SELECT && mx >= ax0 && mx <= ax1 && my >= vy0 && my <= vy1) {
+                    /* the velocity lane: a time range selects notes */
+                    if (!(qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT))) { ro_select_none(&a->ed, (uint32_t)rtrk); draw(a); }
+                    dx0 = dx1 = mx; dy0 = dy1 = my;
+                    drag = DRAG_LANE;
+                    ReportMouse(TRUE, rw);
+                    drag_xor(a);
+                    break;
+                }
                 if (mx < ax0 || mx > ax1 || my < ay0 || my > ay1) break;
                 t = (uint32_t)tx(mx);
                 i = ro_hit(&a->ed, (uint32_t)rtrk, rch, t, key);
@@ -602,6 +619,12 @@ int pr_handle(App *a)
                         ro_size_sel(&a->ed, (uint32_t)rtrk, dd, grid_ticks(a) > 1 ? grid_ticks(a) / 2 : 1);
                         changed |= commit(a, "length");
                     }
+                } else if (d == DRAG_LANE) {
+                    if (dx1 != dx0)
+                        ro_select_rect(&a->ed, (uint32_t)rtrk, rch, (uint32_t)tx(dx0 < dx1 ? dx0 : dx1), (uint32_t)tx(dx0 < dx1 ? dx1 : dx0) + 1,
+                                       0, 127, (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
+                    cursor_tick = 0xFFFFFFFFUL;
+                    draw(a);
                 } else if (d == DRAG_RUBBER) {
                     ro_select_rect(&a->ed, (uint32_t)rtrk, rch, (uint32_t)tx(dx0 < dx1 ? dx0 : dx1), (uint32_t)tx(dx0 < dx1 ? dx1 : dx0) + 1,
                                    ky(dy0), ky(dy1), (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
@@ -624,8 +647,8 @@ int pr_handle(App *a)
             drag_xor(a);
             if (mx < ax0) mx = ax0;
             if (mx > ax1) mx = ax1;
-            if (my < ay0) my = ay0;
-            if (my > ay1) my = ay1;
+            if (drag != DRAG_LANE && my < ay0) my = ay0;
+            if (drag != DRAG_LANE && my > ay1) my = ay1;
             dx1 = mx; dy1 = my;
             drag_xor(a);
             break;

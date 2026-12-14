@@ -344,7 +344,9 @@ Tools (the first gadget):
   @{b}Select@{ub}  click a note to select it (Shift: add to the selection), drag
           it to move the selection (time by the grid, keys by rows), drag
           its right end to change the length; drag on empty space to select
-          the notes in a rectangle
+          the notes in a rectangle; drag over the velocities to select the
+          notes starting in that time range (XGworks' control section
+          selection; Shift adds, a click there selects none)
   @{b}Draw@{ub}    click on empty space for a new note (a grid step long), or drag
           to the length you want
   @{b}Erase@{ub}   click a note to delete it
