@@ -26,4 +26,11 @@ int  ro_copy_sel(EdSong *s, uint32_t trk, long dt);
 /* Grid: tick rounded down to the grid g (g <= 1: as it is). */
 uint32_t ro_snap(uint32_t tick, uint32_t g);
 
+/* The Staff's Display Quantize (XGworks: Setup > Display Quantize, 16th by
+ * default): a note as shown with start and end on the grid of a 1/div note
+ * (div 4, 8, 16, 32), at least one step long. u = length in 32nds (1..32,
+ * longer = a whole note); dot, open head, stem, flags of that value. */
+typedef struct { uint32_t tick; int u, dot, open, stem, flags; } RoShown;
+void ro_staff_shown(uint32_t tick, uint32_t dur, uint32_t ppqn, int div, RoShown *o);
+
 #endif

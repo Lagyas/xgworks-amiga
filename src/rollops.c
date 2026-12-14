@@ -186,3 +186,24 @@ uint32_t ro_snap(uint32_t tick, uint32_t g)
 {
     return g > 1 ? tick / g * g : tick;
 }
+
+void ro_staff_shown(uint32_t tick, uint32_t dur, uint32_t ppqn, int div, RoShown *o)
+{
+    uint32_t g, end, u32 = ppqn / 8 ? ppqn / 8 : 1;
+    long u;
+    if (div < 4) div = 4;
+    if (div > 32) div = 32;
+    g = ppqn * 4 / (uint32_t)div;
+    if (!g) g = 1;
+    o->tick = (tick + g / 2) / g * g;
+    end = (tick + dur + g / 2) / g * g;
+    if (end < o->tick + g) end = o->tick + g;
+    u = (long)((end - o->tick + u32 / 2) / u32);
+    if (u < 1) u = 1;
+    if (u > 32) u = 32;
+    o->u = (int)u;
+    o->dot = u == 3 || u == 6 || u == 12 || u == 24;
+    o->open = u >= 16;
+    o->stem = u < 32;
+    o->flags = u <= 1 ? 3 : u <= 3 ? 2 : u <= 7 ? 1 : 0;
+}

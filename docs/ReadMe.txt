@@ -86,7 +86,8 @@ XGWorksLite - the window
              shift, variation send, vibrato, cutoff, resonance, envelope,
              bend range); saved with the mixer's Save.
   Lyr.Edit...  the lyrics line by line: click a line, change it, Return.
-  Staff...   the notation of a track (grand staff), to read.
+  Staff...   the notation of a track (grand staff), to read; Q = Display
+             Quantize, the shortest note shown (1/4 .. 1/32, 1/16 default).
   New / Close / Save as...  a new song, the song closed, the song as .XWS
              (an XGworks song with its blocks) or .MID by the name.
   Sound banks: click a track's Sound in the Track View (or Track menu

@@ -93,9 +93,38 @@ static void one(const char *name)
     free(b);
 }
 
+/* the Staff's Display Quantize */
+static void staff_shown(void)
+{
+    const char *name = "display quantize";
+    RoShown o;
+    /* 16th grid at 480: a note at 130 for 50 ticks is a 16th at 120 */
+    ro_staff_shown(130, 50, 480, 16, &o);
+    CHECK(o.tick == 120 && o.u == 2 && o.flags == 2 && !o.dot, "16th");
+    /* a slightly short quarter is a quarter */
+    ro_staff_shown(479, 430, 480, 16, &o);
+    CHECK(o.tick == 480 && o.u == 8 && o.flags == 0 && !o.open && o.stem, "quarter");
+    /* a 32nd: shown on the 32nd grid, a 16th on the 16th grid, an 8th on the quarter grid is a quarter */
+    ro_staff_shown(0, 60, 480, 32, &o);
+    CHECK(o.u == 1 && o.flags == 3, "32nd");
+    ro_staff_shown(0, 60, 480, 16, &o);
+    CHECK(o.u == 2, "32nd on the 16th grid");
+    ro_staff_shown(0, 240, 480, 4, &o);
+    CHECK(o.u == 8, "8th on the quarter grid");
+    /* dotted quarter, dotted half (open), whole (no stem) */
+    ro_staff_shown(0, 720, 480, 16, &o);
+    CHECK(o.u == 12 && o.dot && !o.open, "dotted quarter");
+    ro_staff_shown(0, 1440, 480, 16, &o);
+    CHECK(o.u == 24 && o.dot && o.open, "dotted half");
+    ro_staff_shown(0, 4000, 480, 16, &o);
+    CHECK(o.u == 32 && o.open && !o.stem, "whole");
+    printf("%s display quantize\n", fails ? "FAIL" : "OK  ");
+}
+
 int main(int argc, char **argv)
 {
     int i;
+    staff_shown();
     for (i = 1; i < argc; i++) one(argv[i]);
     return fails ? 1 : 0;
 }

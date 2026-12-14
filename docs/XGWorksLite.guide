@@ -417,8 +417,12 @@ letter the window's letters cannot show \xHH (as it was).
 @node Staff "Staff"
 The notes of a track as notation, to read (editing is in the Piano Roll
 and the Event List): a grand staff - treble clef from C4 up, bass clef
-below - with the notes on a grid of sixteenths, open / filled heads, stems,
-flags, dots, sharps and ledger lines; bar lines with their numbers.
+below - with the notes on the Display Quantize grid, open / filled heads,
+stems, flags, dots, sharps and ledger lines; bar lines with their numbers.
+
+@{b}Q@{ub} is XGworks' Display Quantize: the shortest note shown - 1/4, 1/8,
+1/16 (the default, as in XGworks) or 1/32. Notes start and end on that
+grid in the notation; the song is not changed.
 
 @{b}Ch@{ub} shows only one channel; @{b}- / +@{ub} the width. While the song plays the line
 shows the position and the view turns the pages.

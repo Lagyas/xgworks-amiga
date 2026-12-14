@@ -1,6 +1,8 @@
 /* XGWorks Lite: the Staff window - the notes of a track as notation (to
  * read; editing is in the Piano Roll / Event List): a grand staff (treble
- * from C4 up, bass below), notes placed by the grid of sixteenths, heads
+ * from C4 up, bass below), notes placed by the Display Quantize grid
+ * (XGworks' Setup > Display Quantize: 1/4, 1/8, 1/16 - the default - or
+ * 1/32; the "Q" gadget), heads
  * filled / open, stems, flags, dots, sharps, ledger lines, bar lines and
  * numbers. While playing the view follows the song. */
 #include <exec/types.h>
@@ -25,7 +27,7 @@
 
 extern struct Library *GadToolsBase;
 
-enum { S_CH = 1, S_OUT, S_IN, S_HPROP };
+enum { S_CH = 1, S_OUT, S_IN, S_Q, S_HPROP };
 
 static struct Window *sw;
 static struct Gadget *sgl, *hprop;
@@ -36,6 +38,9 @@ static int qpx = 40;             /* pixels per quarter note */
 static WORD tb, ls = 6;          /* toolbar bottom, line spacing */
 static UWORD pen_bg = 0, pen_tx = 1;
 static uint32_t scursor = 0xFFFFFFFFUL;
+static int sq = 2;               /* Display Quantize: index into QDIV */
+static const int QDIV[] = {4, 8, 16, 32};
+static const char *const SQS[] = {"1/4", "1/8", "1/16", "1/32", NULL};
 
 static const char *const SCHS[] = {"All", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", NULL};
 static const int STEP[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
@@ -141,22 +146,20 @@ static void draw(App *a)
     /* the notes */
     if ((uint32_t)strk < a->ed.ntrk) {
         const EdTrack *t = &a->ed.trk[strk];
-        uint32_t six = q / 4 ? q / 4 : 1;
         for (i = 0; i < t->n; i++) {
             const EdEv *e = &t->ev[i];
-            uint32_t st, len;
+            uint32_t st;
             int d, treble, up, open, flags, dot;
             WORD x, yh, mid;
+            RoShown sh;
             if (!ro_is_note(e, sch)) continue;
-            st = (e->tick + six / 2) / six * six;
+            ro_staff_shown(e->tick, e->dur, q, QDIV[sq], &sh);
+            st = sh.tick;
             if (st < stop) continue;
             if (st > endt) break;
-            len = (e->dur + six / 2) / six;
-            if (len < 1) len = 1;
-            if (len > 16) len = 16;
-            dot = len == 3 || len == 6 || len == 12;
-            open = len >= 8;
-            flags = len <= 1 ? 2 : len <= 3 ? 1 : 0;
+            dot = sh.dot;
+            open = sh.open;
+            flags = sh.flags;
             d = dia(e->d1);
             treble = e->d1 >= 60;
             x = xt(st, q);
@@ -179,7 +182,7 @@ static void draw(App *a)
                 line((WORD)(x - 11), (WORD)(yh + 1), (WORD)(x - 5), (WORD)(yh + 1));
             }
             if (dot) RectFill(rp, (WORD)(x + 6), (WORD)(yh - 1), (WORD)(x + 7), yh);
-            if (len >= 16) continue;            /* a whole note: no stem */
+            if (!sh.stem) continue;             /* a whole note: no stem */
             mid = treble ? ydia(41, 1) : ydia(29, 0);
             up = yh >= mid;
             if (up) {
@@ -253,6 +256,9 @@ int sw_open(App *a)
     g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
     ng.ng_LeftEdge = (WORD)(scr->WBorLeft + 120); ng.ng_GadgetText = (UBYTE *)"+"; ng.ng_GadgetID = S_IN;
     g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
+    ng.ng_Flags = PLACETEXT_LEFT;
+    ng.ng_LeftEdge = (WORD)(scr->WBorLeft + 168); ng.ng_Width = 64; ng.ng_GadgetText = (UBYTE *)"Q"; ng.ng_GadgetID = S_Q;
+    g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)SQS, GTCY_Active, sq, TAG_DONE);
     tb = (WORD)(tb + fh + 6);
     if (!g) { FreeGadgets(sgl); sgl = NULL; FreeVisualInfo(svi); UnlockPubScreen(NULL, scr); return 0; }
     sw = OpenWindowTags(NULL, WA_Title, (ULONG)"Staff", WA_Left, 0, WA_Top, 30,
@@ -344,6 +350,7 @@ int sw_handle(App *a)
         case IDCMP_IDCMPUPDATE: if (gid == S_HPROP) { stop = top * a->ed.ppqn; draw(a); } break;
         case IDCMP_GADGETUP:
             if (src->GadgetID == S_CH) sch = (int)code - 1;
+            else if (src->GadgetID == S_Q && code < 4) sq = (int)code;
             else if (src->GadgetID == S_OUT && qpx > 12) qpx -= 8;
             else if (src->GadgetID == S_IN && qpx < 120) qpx += 8;
             draw(a);
