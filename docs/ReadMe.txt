@@ -67,7 +67,9 @@ XGWorksLite - the window
   Tracks...  the tracks: name, channel, mute / solo, new / delete, Undo,
              Save, Save as; Events... opens the Event List of a track: every
              event as a line (0012:1:000  1  Note  C3  100  480) - change the
-             line and press Return, Shift+Return inserts, Del deletes.
+             line and press Return, Shift+Return inserts, Del deletes;
+             Mon after / before / off: the note at the cursor line sounds
+             (before: the Down key plays the line it leaves).
 
   Roll...    the Piano Roll of the track selected in Tracks: Select / Draw /
              Erase, drag to move, drag the right end for the length, a

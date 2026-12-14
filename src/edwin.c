@@ -37,7 +37,7 @@ static int tsel = -1;
 
 /* ================= Event List ================= */
 
-enum { E_SCROLL, E_EDIT, E_APPLY, E_INSERT, E_DELETE, E_UNDO, E_FILTER, E_INFO, E_N };
+enum { E_SCROLL, E_EDIT, E_APPLY, E_INSERT, E_DELETE, E_UNDO, E_FILTER, E_MON, E_INFO, E_N };
 static const char *const FILTERS[] = {"All", "Notes", "Controls", "Lyrics", "Chords", "Texts", "SysEx", "Tempo", NULL};
 static int efilter;
 static uint32_t *emap, emapn, emapcap;   /* the rows shown: event indices */
@@ -51,6 +51,48 @@ static int erows;
 static WORD ex0, ey0, ewid;
 static char eline[220], einfo[120];
 static ULONG eclick_s, eclick_m;
+
+/* Note monitor (XGworks' List window: Mono monitor; Setup > Cursor Monitor):
+ * a note event the cursor line reaches sounds for its length (at most 2 s,
+ * timed by IntuiTicks). With "Before" the Down key sounds the line it
+ * leaves (Monitor Before Moving Cursor), with "After" the line it reaches. */
+enum { MON_OFF, MON_AFTER, MON_BEFORE };
+static const char *const MONS[] = {"Mon off", "Mon after", "Mon before", NULL};
+static int emon = MON_AFTER;
+static App *mon_app;
+static int mon_key = -1, mon_ch;
+static long mon_left;          /* IntuiTicks (1/10 s) until the note-off */
+
+static void mon_off(void)
+{
+    if (mon_key >= 0 && mon_app) app_note(mon_app, mon_ch, mon_key, 0);
+    mon_key = -1;
+}
+
+static void mon_row(App *a, long row)
+{
+    const EdEv *e;
+    uint32_t us;
+    if (emon == MON_OFF || row < 0 || row >= (long)emapn || etrk < 0 || app_playing(a)) return;
+    e = &a->ed.trk[etrk].ev[emap[row]];
+    if ((e->st & 0xF0) != 0x90 || !e->d2) return;
+    mon_off();
+    mon_app = a;
+    mon_ch = e->st & 0x0F;
+    mon_key = e->d1;
+    app_note(a, mon_ch, mon_key, e->d2);
+    us = xg_tick_us(&a->song, e->tick + e->dur) - xg_tick_us(&a->song, e->tick);
+    if (us < 80000UL) us = 80000UL;
+    if (us > 2000000UL) us = 2000000UL;
+    mon_left = (long)((us + 99999UL) / 100000UL);
+}
+
+/* the cursor line moved from `from` to `to` (down = by the Down key) */
+static void mon_move(App *a, long from, long to, int down)
+{
+    if (to == from) return;
+    mon_row(a, down && emon == MON_BEFORE ? from : to);
+}
 
 static void name_of(App *a, uint32_t t, char *out, int max)
 {
@@ -355,7 +397,9 @@ static int ev_open(App *a, int trk)
         }
         ng.ng_LeftEdge = x0 + 300; ng.ng_Width = 96; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_FILTER;
         g = eg[E_FILTER] = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)FILTERS, GTCY_Active, efilter, TAG_DONE);
-        ng.ng_LeftEdge = x0 + 400; ng.ng_Width = w - 400; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_INFO;
+        ng.ng_LeftEdge = x0 + 400; ng.ng_Width = 108; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_MON;
+        g = eg[E_MON] = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)MONS, GTCY_Active, emon, TAG_DONE);
+        ng.ng_LeftEdge = x0 + 512; ng.ng_Width = w - 512; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_INFO;
         g = eg[E_INFO] = CreateGadget(TEXT_KIND, g, &ng, GTTX_Text, (ULONG)"Enter = apply, Del = delete", GTTX_Border, TRUE, TAG_DONE);
     }
     y += fh + 8;
@@ -364,7 +408,7 @@ static int ev_open(App *a, int trk)
         WA_InnerWidth, w + 8, WA_InnerHeight, y - scr->WBorTop - fh - 1,
         WA_Gadgets, (ULONG)egl, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_Activate, TRUE,
         WA_PubScreen, (ULONG)scr,
-        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_RAWKEY | IDCMP_VANILLAKEY | SCROLLERIDCMP | STRINGIDCMP | BUTTONIDCMP | CYCLEIDCMP,
+        WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_REFRESHWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_RAWKEY | IDCMP_VANILLAKEY | IDCMP_INTUITICKS | IDCMP_INACTIVEWINDOW | SCROLLERIDCMP | STRINGIDCMP | BUTTONIDCMP | CYCLEIDCMP,
         TAG_DONE);
     UnlockPubScreen(NULL, scr);
     if (!ew) { FreeGadgets(egl); egl = NULL; FreeVisualInfo(evi); return 0; }
@@ -378,6 +422,7 @@ static int ev_open(App *a, int trk)
 static void ev_close(void)
 {
     if (!ew) return;
+    mon_off();
     CloseWindow(ew);
     ew = NULL;
     FreeGadgets(egl); egl = NULL;
@@ -581,7 +626,7 @@ int edw_handle(App *a)
                 long k = etop + (my - ey0) / ew->RPort->TxHeight;
                 int dbl = k == esel && DoubleClick(eclick_s, eclick_m, s, mi);
                 eclick_s = s; eclick_m = mi;
-                if (k < (long)enum_ev(a)) ev_select(a, k, 1);
+                if (k < (long)enum_ev(a)) { long from = esel; ev_select(a, k, 1); mon_move(a, from, esel, 0); }
                 if (dbl) ActivateGadget(eg[E_EDIT], ew, NULL);
             }
             break;
@@ -600,15 +645,23 @@ int edw_handle(App *a)
             case E_DELETE: changed |= ev_delete(a); break;
             case E_UNDO: app_undo(a); changed = 1; ev_info(a->info); edw_refresh(a); break;
             case E_FILTER: efilter = code; etop = 0; ev_title(a); ev_select(a, 0, 1); break;
+            case E_MON: emon = code < 3 ? (int)code : MON_AFTER; if (emon == MON_OFF) mon_off(); break;
             }
             break;
         case IDCMP_RAWKEY: {
             int page = qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT);
-            if (code == 0x4C) ev_select(a, esel - (page ? erows : 1), 1);        /* up */
-            else if (code == 0x4D) ev_select(a, esel + (page ? erows : 1), 1);   /* down */
+            long from = esel;
+            if (code == 0x4C) { ev_select(a, esel - (page ? erows : 1), 1); mon_move(a, from, esel, 0); }        /* up */
+            else if (code == 0x4D) { ev_select(a, esel + (page ? erows : 1), 1); mon_move(a, from, esel, !page); } /* down */
             else if (code == 0x46) changed |= ev_delete(a);                       /* Del */
             break;
         }
+        case IDCMP_INTUITICKS:
+            if (mon_key >= 0 && --mon_left <= 0) mon_off();
+            break;
+        case IDCMP_INACTIVEWINDOW:
+            mon_off();
+            break;
         case IDCMP_VANILLAKEY:
             if (code == 13) ActivateGadget(eg[E_EDIT], ew, NULL);
             else if (code == 27) eclose = 1;

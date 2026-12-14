@@ -304,6 +304,12 @@ the line and press Return (or @{b}Apply@{ub}) to replace the event, Shift+Return
 (or @{b}Insert@{ub}) to add it as a new event. Del or @{b}Delete@{ub} deletes the selected
 event; Cursor up / down (with Shift: a page) moves.
 
+@{b}Mon@{ub} is the note monitor (XGworks' Mono monitor and Setup > Cursor Monitor):
+a note the cursor line reaches sounds for its length (at most 2 seconds).
+@{b}Mon after@{ub} (the default) plays the line the cursor reaches; with
+@{b}Mon before@{ub} the Down key plays the line it leaves. @{b}Mon off@{ub} is
+silent. While the song plays nothing is monitored.
+
 The kinds and their values:
 
   Note       key (C3 = 60, F#4, or a number), velocity, length in ticks
