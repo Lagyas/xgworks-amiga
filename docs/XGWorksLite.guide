@@ -363,8 +363,11 @@ Keys: Del deletes the selection; cursor up / down moves it a half-tone
 (Shift: an octave), left / right a grid step; A selects all; C copies the
 selection a bar later; Amiga+C copies the selection, Amiga+X cuts it,
 Amiga+V pastes it at the song position (on the grid; also into another
-track, on the channel shown if one is chosen); + / - zoom; Esc closes. A click on the keyboard plays
-the key, and a note is heard when it is clicked or drawn.
+track, on the channel shown if one is chosen); + / - zoom; Esc closes.
+A click on the keyboard plays the key, and a note is heard when it is
+clicked or drawn. A click on the ruler sets the song position there (on
+the grid; the line moves, Play starts there, Amiga+V pastes there);
+Shift-click sets the locator L, Alt-click R (as in the Track View).
 
 While the song plays the line shows the position and the view turns the
 pages. Every change is heard at once.

@@ -4,7 +4,8 @@
  * / drag draws a note), Erase. Keys: Del deletes, cursor up / down moves the
  * selection a half-tone (Shift: an octave), left / right a grid step, A
  * selects all, C copies the selection a bar later, + / - zoom. A click on the
- * keyboard plays the key. Amiga+C / X / V copy, cut, paste (at the song
+ * keyboard plays the key, a click on the ruler sets the song position
+ * (Shift: L, Alt: R). Amiga+C / X / V copy, cut, paste (at the song
  * position). Under the notes the velocities: dragging there
  * with Select selects the notes starting in that time range (XGworks'
  * control section selection; Shift adds, a click selects none), with Draw
@@ -31,6 +32,7 @@
 #include "edwin.h"
 #include "screen.h"
 #include "pal.h"
+#include "transport.h"
 
 extern struct Library *GadToolsBase;
 
@@ -594,6 +596,26 @@ int pr_handle(App *a)
                     cur_key = key;
                     app_note(a, track_channel(a), key, vel);
                     drag = DRAG_KEY;
+                    break;
+                }
+                if (mx >= ax0 && mx <= ax1 && my >= ry0 && my < ay0 && a->cur >= 0) {
+                    /* the ruler: the song position there on the grid (Shift: L, Alt: R),
+                     * as the Track View's ruler */
+                    uint32_t bar, beat, tk;
+                    t = ro_snap((uint32_t)tx(mx), grid_ticks(a));
+                    ed_mbt(&a->ed, t, &bar, &beat, &tk);
+                    if (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) { a->loc_l = t; snprintf(status, sizeof status, "L = %lu:%lu:%03lu", (unsigned long)bar, (unsigned long)beat, (unsigned long)tk); }
+                    else if (qual & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) { a->loc_r = t; snprintf(status, sizeof status, "R = %lu:%lu:%03lu", (unsigned long)bar, (unsigned long)beat, (unsigned long)tk); }
+                    else {
+                        a->locate_us = (long)xg_tick_us(&a->song, t);
+                        a->pos_us = (uint32_t)a->locate_us;
+                        cursor_xor();
+                        cursor_tick = t;
+                        cursor_xor();
+                        snprintf(status, sizeof status, "position %lu:%lu:%03lu", (unsigned long)bar, (unsigned long)beat, (unsigned long)tk);
+                    }
+                    tr_refresh(a);
+                    title(a);
                     break;
                 }
                 if (tool == TOOL_SELECT && mx >= ax0 && mx <= ax1 && my >= vy0 && my <= vy1) {
