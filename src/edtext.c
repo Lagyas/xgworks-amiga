@@ -51,6 +51,10 @@ static const char *ctrl_name(int c)
     }
 }
 
+/* key signatures (FF 59: sharps -7..7, minor): the major and the minor key */
+static const char *const KEY_MAJ[15] = {"Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"};
+static const char *const KEY_MIN[15] = {"Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#"};
+
 static const char *meta_name(int t)
 {
     switch (t) {
@@ -102,6 +106,10 @@ char *et_format(const EdSong *s, const EdEv *e, char *out, int max, int letters)
             snprintf(body, sizeof body, "Tempo     %lu.%02lu  (%lu us)", (unsigned long)(bpm100 / 100), (unsigned long)(bpm100 % 100), (unsigned long)us);
         } else if (e->d1 == 0x58 && e->len >= 2) {
             snprintf(body, sizeof body, "TimeSig   %d/%d", d[0], 1 << (d[1] > 6 ? 6 : d[1]));
+        } else if (e->d1 == 0x59 && e->len == 2 && (int8_t)d[0] >= -7 && (int8_t)d[0] <= 7 && d[1] <= 1) {
+            int sf = (int8_t)d[0];
+            snprintf(body, sizeof body, "KeySig    %s%s  (%d%s)", d[1] ? KEY_MIN[sf + 7] : KEY_MAJ[sf + 7], d[1] ? "m" : "",
+                     sf < 0 ? -sf : sf, sf < 0 ? "b" : "#");
         } else if (e->d1 == 0x7F && e->len == 7 && d[0] == 0x43 && d[1] == 0x7B && d[2] == 0x01) {
             char cn[16];
             ly_chord_name(d, cn);
@@ -300,6 +308,21 @@ int et_parse(EdSong *s, const char *line, EdEv *e, int ch, int letters, char *er
         if ((e->data = ed_pool_add(s, d, 4)) == 0xFFFFFFFFUL) FAIL("No memory");
         return 1;
     }
+    if (ieq(kind, "KeySig")) {
+        uint8_t d[2];
+        int k, mi;
+        size_t l;
+        word(&p, w, sizeof w);
+        l = strlen(w);
+        mi = l > 1 && (w[l - 1] == 'm' || w[l - 1] == 'M') && !(l == 2 && (w[1] == 'b')) ? 1 : 0;
+        if (mi) w[l - 1] = 0;
+        for (k = 0; k < 15; k++) if (ieq(w, mi ? KEY_MIN[k] : KEY_MAJ[k])) break;
+        if (k == 15) FAIL("KeySig e.g. Eb, F#m, Am");
+        d[0] = (uint8_t)(int8_t)(k - 7); d[1] = (uint8_t)mi;
+        e->st = 0xFF; e->d1 = 0x59; e->len = 2;
+        if ((e->data = ed_pool_add(s, d, 2)) == 0xFFFFFFFFUL) FAIL("No memory");
+        return 1;
+    }
     if (ieq(kind, "Chord")) {
         uint8_t d[7];
         word(&p, w, sizeof w);
@@ -348,5 +371,5 @@ int et_parse(EdSong *s, const char *line, EdEv *e, int ch, int letters, char *er
                 return 1;
             }
     }
-    FAIL("Kinds: Note NoteOff PolyPress Ctrl Prog ChPress Pitch SysEx Tempo TimeSig Text Lyric Marker Name Cue Chord Meta");
+    FAIL("Kinds: Note NoteOff PolyPress Ctrl Prog ChPress Pitch SysEx Tempo TimeSig KeySig Text Lyric Marker Name Cue Chord Meta");
 }

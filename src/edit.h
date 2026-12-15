@@ -82,4 +82,12 @@ int  ed_sigs(const EdSong *s, uint32_t *tk, uint32_t *num, uint32_t *bl, int max
 void ed_mbt(const EdSong *s, uint32_t tick, uint32_t *bar, uint32_t *beat, uint32_t *t);
 uint32_t ed_tick_of(const EdSong *s, uint32_t bar, uint32_t beat, uint32_t t);
 
+/* Markers (FF 06) of every track, by time: tick, track, event index. */
+typedef struct { uint32_t tick, trk, i; } EdMark;
+int  ed_marks(const EdSong *s, EdMark *out, int max);
+/* A marker at `tick` on the first track (the master track); its index, -1 = no memory. */
+long ed_add_mark(EdSong *s, uint32_t tick, const char *name);
+/* The tick of the next marker after `tick` (dir > 0) or the one before it; 0 = none. */
+int  ed_near_mark(const EdSong *s, uint32_t tick, int dir, uint32_t *out);
+
 #endif

@@ -243,7 +243,8 @@ blocks are made.
 The buttons @{b}Roll@{ub}, @{b}List@{ub}, @{b}Demix Ch...@{ub} and @{b}Demix Note...@{ub} work on the
 clicked track. The @{b}right mouse button@{ub} (held, menu in the screen title
 bar) has the Locators menu (Set L / Set R at the position, Go to L / R,
-Loop on / off), the Setup menu (MIDI Setup...) and the Track menu too:
+Loop on / off), the Master menu, the Setup menu (MIDI Setup...) and the
+Track menu too:
 Piano Roll, Event List, Staff, Drums, Lyrics / Karaoke, Mixer, XGM part
 editor, @{b}Demix by Channel...@{ub}, @{b}Demix by Note...@{ub}, Transpose..., Jobs...
 
@@ -253,6 +254,19 @@ editor, @{b}Demix by Channel...@{ub}, @{b}Demix by Note...@{ub}, Transpose..., J
                     key (a drum track: one track per instrument, named
                     after it); the selected track's channel is ticked
   Both work on the selected track or on all tracks; Undo takes it back.
+
+The Master menu (XGworks' Master Track and markers):
+
+  @{b}Master Track@{ub} (Amiga+K)  the Event List of the first track showing its
+                    tempo, time and key signatures and markers (see
+                    @{"Event List" link Events}); typed lines go into it
+  @{b}Marker List@{ub} (Amiga+E)   the same with the markers only: rename one by
+                    changing its line (Marker "Chorus"), move it by its
+                    position, Del deletes it, L goes there
+  @{b}Add Marker@{ub} (Amiga+A)    a marker at the song position (on the beat),
+                    named "Marker <bar>"
+  @{b}Previous / Next Marker@{ub} (Amiga+, / Amiga+.)  the song position to it
+  The markers show in the ruler's lower row: a red line and the name.
 
   click the ruler     the song position to that beat
   Shift-click ruler   the L locator there, @{b}Alt-click@{ub}: the R locator there
@@ -302,7 +316,8 @@ All events of a track, one per line:
 Click a line to select it; it is copied into the edit line below. Change
 the line and press Return (or @{b}Apply@{ub}) to replace the event, Shift+Return
 (or @{b}Insert@{ub}) to add it as a new event. Del or @{b}Delete@{ub} deletes the selected
-event; Cursor up / down (with Shift: a page) moves.
+event; Cursor up / down (with Shift: a page) moves. @{b}L@{ub} (or Ctrl+L) moves the
+song position to the selected event (XGworks' Move Location).
 
 @{b}Mon@{ub} is the note monitor (XGworks' Mono monitor and Setup > Cursor Monitor):
 a note the cursor line reaches sounds for its length (at most 2 seconds).
@@ -318,6 +333,7 @@ The kinds and their values:
   ChPress    value                  Pitch      -8192 .. 8191
   SysEx      hex bytes, F0 ... F7
   Tempo      BPM (e.g. 120.5)       TimeSig    e.g. 3/4
+  KeySig     the key: Eb, F#m, Am (shown with its flats / sharps)
   Text, Lyric, Marker, Name, Cue, Copyright, Instrument   "text"
              (\r and \n are line / page ends, \xHH a byte the letters
              of the window cannot show)
@@ -329,8 +345,9 @@ channel may be left out (the track's channel is taken).
 
 @{b}Show@{ub} (the cycle gadget) lists only some events: Notes, Controls (controllers,
 programs, pressure, pitch bend), Lyrics, Chords, Texts (text, marker, name,
-...), SysEx, Tempo (tempo and time signatures). So the lyrics or the chords
-of a song are edited one by one here.
+...), SysEx, Tempo (tempo and time / key signatures), Master (those and
+the markers: the Master Track), Markers. So the lyrics or the chords of a
+song are edited one by one here.
 @endnode
 
 @node Roll "Piano Roll"

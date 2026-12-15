@@ -79,7 +79,7 @@ static App *dm_app;
 
 /* the Track menu (the right mouse button), as the web / PC version's track menu */
 enum { M_ROLL = 1, M_LIST, M_STAFF, M_DRUMS, M_LYRICS, M_MIXER, M_XGM, M_DEMIXCH, M_DEMIXNOTE, M_TRANSPOSE, M_JOBS,
-       M_SETL, M_SETR, M_GOL, M_GOR, M_LOOP, M_MIDISETUP };
+       M_SETL, M_SETR, M_GOL, M_GOR, M_LOOP, M_MIDISETUP, M_MASTER, M_MARKERS, M_ADDMARK, M_PREVMARK, M_NEXTMARK };
 static struct NewMenu nm[] = {
     {NM_TITLE, (STRPTR)"Track", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR)"Piano Roll", (STRPTR)"R", 0, 0, (APTR)M_ROLL},
@@ -100,6 +100,12 @@ static struct NewMenu nm[] = {
     {NM_ITEM, (STRPTR)"Go to L", NULL, 0, 0, (APTR)M_GOL},
     {NM_ITEM, (STRPTR)"Go to R", NULL, 0, 0, (APTR)M_GOR},
     {NM_ITEM, (STRPTR)"Loop L - R on / off", (STRPTR)"O", 0, 0, (APTR)M_LOOP},
+    {NM_TITLE, (STRPTR)"Master", NULL, 0, 0, NULL},
+    {NM_ITEM, (STRPTR)"Master Track", (STRPTR)"K", 0, 0, (APTR)M_MASTER},
+    {NM_ITEM, (STRPTR)"Marker List", (STRPTR)"E", 0, 0, (APTR)M_MARKERS},
+    {NM_ITEM, (STRPTR)"Add Marker (the position)", (STRPTR)"A", 0, 0, (APTR)M_ADDMARK},
+    {NM_ITEM, (STRPTR)"Previous Marker", (STRPTR)",", 0, 0, (APTR)M_PREVMARK},
+    {NM_ITEM, (STRPTR)"Next Marker", (STRPTR)".", 0, 0, (APTR)M_NEXTMARK},
     {NM_TITLE, (STRPTR)"Setup", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR)"MIDI Setup...", (STRPTR)"I", 0, 0, (APTR)M_MIDISETUP},
     {NM_END, NULL, NULL, 0, 0, NULL},
@@ -138,7 +144,8 @@ static void layout(void)
     cx0 = vw->BorderLeft;
     gx0 = (WORD)(cx0 + 36 * (vmono ? vmono->tf_XSize : 8) + 6);
     gx1 = (WORD)(vw->Width - vw->BorderRight - 1);
-    gy0 = (WORD)(tb + vw->RPort->TxHeight + 5);
+    /* the head: the bar numbers, under them the markers */
+    gy0 = (WORD)(tb + 2 * vw->RPort->TxHeight + 6);
     gy1 = (WORD)(vw->Height - vw->BorderBottom - 1);
 }
 
@@ -361,6 +368,31 @@ static void draw(App *a)
         if (xr >= gx0 && xr <= gx1) {
             Move(rp, xr, tb); Draw(rp, xr, (WORD)(gy0 - 1));
             if (xr + 9 < gx1) { Move(rp, (WORD)(xr + 2), (WORD)(tb + 1 + rp->TxBaseline)); Text(rp, (CONST_STRPTR)"R", 1); }
+        }
+        /* the markers: a line at the bottom of the ruler and the name if it fits */
+        {
+            static EdMark mk[128];
+            int n = ed_marks(&a->ed, mk, 128), k;
+            SetAPen(rp, pal(PAL_RED, pen_tx));
+            for (k = 0; k < n; k++) {
+                WORD x = xt(a, mk[k].tick), room;
+                const EdEv *e = &a->ed.trk[mk[k].trk].ev[mk[k].i];
+                char nm[24];
+                uint32_t l, j;
+                if (x < gx0 || x > gx1) continue;
+                Move(rp, x, (WORD)(gy0 - 2 - rp->TxHeight)); Draw(rp, x, (WORD)(gy0 - 1));
+                room = (WORD)((k + 1 < n ? xt(a, mk[k + 1].tick) : gx1) - x - 6);
+                for (l = 0, j = 0; j < e->len && l < sizeof nm - 1; j++) {
+                    uint8_t c = a->ed.pool[e->data + j];
+                    nm[l++] = c >= 0x20 && c < 0x7F ? (char)c : '?';
+                }
+                nm[l] = 0;
+                if (rp->TxWidth) while (l && (WORD)(l * rp->TxWidth) > room) l--;
+                if (l && x + 5 + (WORD)(l * rp->TxWidth) <= gx1 && gy0 - 7 - rp->TxHeight >= tb) {
+                    Move(rp, (WORD)(x + 5), (WORD)(gy0 - 2 - rp->TxHeight + rp->TxBaseline));
+                    Text(rp, (CONST_STRPTR)nm, l);
+                }
+            }
         }
         SetFont(rp, vw->WScreen->RastPort.Font);
     }
@@ -875,6 +907,41 @@ static int menu_pick(App *a, int id)
     case M_TRANSPOSE: jw_open_job(a, 0); break;
     case M_JOBS: jw_open(a); break;
     case M_MIDISETUP: ms_open(a); break;
+    case M_MASTER: case M_MARKERS:
+        if (!edw_master_open(a, id == M_MARKERS)) info("Load a song first: Open or Songs.");
+        break;
+    case M_ADDMARK: {
+        /* a marker at the song position (on the beat), named after its bar */
+        uint32_t t, bar, beat, tk;
+        char nm[24];
+        if (a->cur < 0) break;
+        t = xg_us_tick(&a->song, a->pos_us);
+        ed_mbt(&a->ed, t, &bar, &beat, &tk);
+        t = ed_tick_of(&a->ed, bar, beat, 0);
+        snprintf(nm, sizeof nm, "Marker %lu", (unsigned long)bar);
+        app_ed_begin(a);
+        if (ed_add_mark(&a->ed, t, nm) < 0) { info("Not enough memory."); break; }
+        app_ed_commit(a);
+        edw_refresh(a);
+        {
+            char m[80];
+            snprintf(m, sizeof m, "%s at %lu:%lu - rename it in the Marker List", nm, (unsigned long)bar, (unsigned long)beat);
+            info(m);
+        }
+        draw(a);
+        return 1;
+    }
+    case M_PREVMARK: case M_NEXTMARK: {
+        uint32_t t, to;
+        if (a->cur < 0) break;
+        t = xg_us_tick(&a->song, a->pos_us);
+        if (!ed_near_mark(&a->ed, t, id == M_NEXTMARK ? 1 : -1, &to)) { info(id == M_NEXTMARK ? "No marker after the position." : "No marker before the position."); break; }
+        a->locate_us = (long)xg_tick_us(&a->song, to);
+        a->pos_us = (uint32_t)a->locate_us;
+        tr_refresh(a);
+        draw(a);
+        break;
+    }
     case M_SETL: case M_SETR: case M_GOL: case M_GOR: case M_LOOP: {
         uint32_t t = a->cur >= 0 ? xg_us_tick(&a->song, a->pos_us) : 0;
         if (a->cur < 0) break;
@@ -915,7 +982,7 @@ int tv_handle(App *a)
             while (c != MENUNULL && vmenu) {
                 struct MenuItem *it = ItemAddress(vmenu, c);
                 if (!it) break;
-                menu_pick(a, (int)(LONG)GTMENUITEM_USERDATA(it));
+                changed |= menu_pick(a, (int)(LONG)GTMENUITEM_USERDATA(it));
                 c = it->NextSelect;
             }
             break;

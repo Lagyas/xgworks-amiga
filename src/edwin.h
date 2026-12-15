@@ -15,6 +15,9 @@ int  edw_handle(App *a);
 void edw_refresh(App *a);
 /* The Event List of a track. */
 int  edw_events_open(App *a, int trk);
+/* The Master Track (XGworks: tempo, time / key signatures, markers of the
+ * first track) or only its markers: the Event List of track 1 so filtered. */
+int  edw_master_open(App *a, int markers);
 /* The track selected (in Tracks or the Track View; -1 = none). */
 int  edw_selected_track(void);
 void edw_select_track(App *a, int t);

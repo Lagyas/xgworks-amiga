@@ -69,7 +69,12 @@ XGWorksLite - the window
              event as a line (0012:1:000  1  Note  C3  100  480) - change the
              line and press Return, Shift+Return inserts, Del deletes;
              Mon after / before / off: the note at the cursor line sounds
-             (before: the Down key plays the line it leaves).
+             (before: the Down key plays the line it leaves); L moves the
+             song position to the line's event. Key signatures: KeySig Eb.
+  Master     (Track View menu) Master Track: tempo, time / key signatures
+             and markers of the first track as an Event List; Marker List,
+             Add Marker at the position, Previous / Next Marker; the
+             markers show in the Track View's ruler.
 
   Roll...    the Piano Roll of the track selected in Tracks: Select / Draw /
              Erase, drag to move, drag the right end for the length, a

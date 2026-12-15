@@ -150,6 +150,23 @@ static void one(const char *name)
         CHECK(ro_ctl_select(&s, t, ch, 1, 0, q * 4 + 1, 0) == 0, "erased");
         ro_select_none(&s, t);
     }
+    /* markers: one added on the master track, found by time, next / previous */
+    {
+        static EdMark mk[256];
+        int m0 = ed_marks(&s, mk, 256), m1, k3, ok = 1;
+        uint32_t at = s.ppqn * 4 * 3 + 7, nt = 0;
+        CHECK(ed_add_mark(&s, at, "Verse") >= 0, "marker added");
+        m1 = ed_marks(&s, mk, 256);
+        CHECK(m1 == m0 + 1, "one more marker");
+        for (k3 = 1; k3 < m1; k3++) if (mk[k3 - 1].tick > mk[k3].tick) ok = 0;
+        CHECK(ok, "markers by time");
+        for (k3 = 0; k3 < m1 && !(mk[k3].tick == at && mk[k3].trk == 0); k3++) {}
+        CHECK(k3 < m1 && s.trk[0].ev[mk[k3].i].len == 5 && !memcmp(s.pool + s.trk[0].ev[mk[k3].i].data, "Verse", 5), "the marker's name");
+        CHECK(ed_near_mark(&s, at - 1, 1, &nt) && nt == at, "next marker");
+        CHECK(ed_near_mark(&s, at + 1, -1, &nt) && nt == at, "previous marker");
+        CHECK(!ed_near_mark(&s, 0, -1, &nt), "none before the start");
+        CHECK(stable(&s), "song after marker");
+    }
     /* a new note, then everything selected */
     CHECK(ro_add_note(&s, t, ch, ro_snap(1000, s.ppqn / 4), 60, 99, s.ppqn) >= 0, "add");
     CHECK(ro_count_sel(&s, t) == 1 && notes(&s, t) == before + 1, "the new note alone selected");

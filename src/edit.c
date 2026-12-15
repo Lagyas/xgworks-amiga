@@ -517,3 +517,50 @@ void ed_sort(EdSong *s, uint32_t trk)
         t->ev[j] = x;
     }
 }
+
+int ed_marks(const EdSong *s, EdMark *out, int max)
+{
+    uint32_t t, i;
+    int n = 0, j;
+    for (t = 0; t < s->ntrk; t++)
+        for (i = 0; i < s->trk[t].n; i++) {
+            const EdEv *e = &s->trk[t].ev[i];
+            if (e->st != 0xFF || e->d1 != 0x06 || n >= max) continue;
+            /* in time order (insertion; few markers) */
+            for (j = n; j > 0 && out[j - 1].tick > e->tick; j--) out[j] = out[j - 1];
+            out[j].tick = e->tick; out[j].trk = t; out[j].i = i;
+            n++;
+        }
+    return n;
+}
+
+long ed_add_mark(EdSong *s, uint32_t tick, const char *name)
+{
+    EdEv e;
+    int at;
+    if (!s->ntrk) return -1;
+    memset(&e, 0, sizeof e);
+    e.tick = tick;
+    e.st = 0xFF;
+    e.d1 = 0x06;
+    e.len = (uint32_t)strlen(name);
+    if ((e.data = ed_pool_add(s, (const uint8_t *)name, e.len)) == 0xFFFFFFFFUL) return -1;
+    at = ed_insert(s, 0, &e);
+    return at > 0 ? at - 1L : -1L;
+}
+
+int ed_near_mark(const EdSong *s, uint32_t tick, int dir, uint32_t *out)
+{
+    uint32_t t, i;
+    int found = 0;
+    for (t = 0; t < s->ntrk; t++)
+        for (i = 0; i < s->trk[t].n; i++) {
+            const EdEv *e = &s->trk[t].ev[i];
+            if (e->st != 0xFF || e->d1 != 0x06) continue;
+            if (dir > 0 ? e->tick > tick && (!found || e->tick < *out) : e->tick < tick && (!found || e->tick > *out)) {
+                *out = e->tick;
+                found = 1;
+            }
+        }
+    return found;
+}

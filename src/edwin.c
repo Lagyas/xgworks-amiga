@@ -38,7 +38,8 @@ static int tsel = -1;
 /* ================= Event List ================= */
 
 enum { E_SCROLL, E_EDIT, E_APPLY, E_INSERT, E_DELETE, E_UNDO, E_FILTER, E_MON, E_INFO, E_N };
-static const char *const FILTERS[] = {"All", "Notes", "Controls", "Lyrics", "Chords", "Texts", "SysEx", "Tempo", NULL};
+static const char *const FILTERS[] = {"All", "Notes", "Controls", "Lyrics", "Chords", "Texts", "SysEx", "Tempo", "Master", "Markers", NULL};
+enum { F_MASTER = 8, F_MARKERS = 9 };
 static int efilter;
 static uint32_t *emap, emapn, emapcap;   /* the rows shown: event indices */
 static struct Window *ew;
@@ -224,6 +225,9 @@ static int shown(const EdSong *s, const EdEv *e)
     case 5: return e->st == 0xFF && e->d1 >= 0x01 && e->d1 <= 0x07 && e->d1 != 0x05;
     case 6: return e->st == 0xF0 || e->st == 0xF7;
     case 7: return e->st == 0xFF && (e->d1 == 0x51 || e->d1 == 0x58 || e->d1 == 0x59);
+    /* XGworks' Master Track: tempo, time and key signature, markers */
+    case F_MASTER: return e->st == 0xFF && (e->d1 == 0x51 || e->d1 == 0x58 || e->d1 == 0x59 || e->d1 == 0x06);
+    case F_MARKERS: return e->st == 0xFF && e->d1 == 0x06;
     default: return 1;
     }
 }
@@ -337,7 +341,9 @@ static void ev_title(App *a)
     char nm[44];
     if (!ew || etrk < 0) return;
     name_of(a, (uint32_t)etrk, nm, sizeof nm);
-    snprintf(title, sizeof title, "Events - %lu %s (%lu)", (unsigned long)etrk + 1, nm, (unsigned long)enum_ev(a));
+    if (etrk == 0 && (efilter == F_MASTER || efilter == F_MARKERS))
+        snprintf(title, sizeof title, "%s (%lu)", efilter == F_MASTER ? "Master Track" : "Markers", (unsigned long)enum_ev(a));
+    else snprintf(title, sizeof title, "Events - %lu %s (%lu)", (unsigned long)etrk + 1, nm, (unsigned long)enum_ev(a));
     SetWindowTitles(ew, (CONST_STRPTR)title, (CONST_STRPTR)~0);
 }
 
@@ -400,7 +406,7 @@ static int ev_open(App *a, int trk)
         ng.ng_LeftEdge = x0 + 400; ng.ng_Width = 108; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_MON;
         g = eg[E_MON] = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)MONS, GTCY_Active, emon, TAG_DONE);
         ng.ng_LeftEdge = x0 + 512; ng.ng_Width = w - 512; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_INFO;
-        g = eg[E_INFO] = CreateGadget(TEXT_KIND, g, &ng, GTTX_Text, (ULONG)"Enter = apply, Del = delete", GTTX_Border, TRUE, TAG_DONE);
+        g = eg[E_INFO] = CreateGadget(TEXT_KIND, g, &ng, GTTX_Text, (ULONG)"Enter apply, Del delete, L go", GTTX_Border, TRUE, TAG_DONE);
     }
     y += fh + 8;
     if (!g) { FreeGadgets(egl); egl = NULL; FreeVisualInfo(evi); UnlockPubScreen(NULL, scr); return 0; }
@@ -461,6 +467,14 @@ int edw_events_open(App *a, int trk)
     if (a->cur < 0 || trk < 0 || (uint32_t)trk >= a->ed.ntrk) return 0;
     tsel = trk;
     return ev_open(a, trk);
+}
+
+int edw_master_open(App *a, int markers)
+{
+    if (a->cur < 0 || !a->ed.ntrk) return 0;
+    efilter = markers ? F_MARKERS : F_MASTER;
+    if (ew) GT_SetGadgetAttrs(eg[E_FILTER], ew, NULL, GTCY_Active, efilter, TAG_DONE);
+    return ev_open(a, 0);
 }
 
 int edw_selected_track(void)
@@ -664,6 +678,12 @@ int edw_handle(App *a)
             break;
         case IDCMP_VANILLAKEY:
             if (code == 13) ActivateGadget(eg[E_EDIT], ew, NULL);
+            else if ((code == 'l' || code == 'L' || code == 12) && esel >= 0 && esel < (long)enum_ev(a)) {
+                /* Move Location (XGworks: Ctrl+L): the song position to the event */
+                a->locate_us = (long)xg_tick_us(&a->song, a->ed.trk[etrk].ev[emap[esel]].tick);
+                a->pos_us = (uint32_t)a->locate_us;
+                ev_info("Song position at the event.");
+            }
             else if (code == 27) eclose = 1;
             break;
         }

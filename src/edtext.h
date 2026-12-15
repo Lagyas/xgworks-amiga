@@ -3,7 +3,7 @@
  *   position (bar:beat:tick), channel 1-16 (or "-"), kind, values.
  * Kinds: Note (key, velocity, length), NoteOff, PolyPress, Ctrl (number,
  * value), Prog (1-128), ChPress, Pitch (-8192..8191), SysEx (hex bytes),
- * Tempo (BPM), TimeSig (4/4), Text / Lyric / Marker / Name / Cue ("..."),
+ * Tempo (BPM), TimeSig (4/4), KeySig (Eb, F#m), Text / Lyric / Marker / Name / Cue ("..."),
  * Chord (XF, e.g. Am7), Meta (type and hex). Keys as C3 = 60 (Yamaha). */
 #ifndef XG_EDTEXT_H
 #define XG_EDTEXT_H
