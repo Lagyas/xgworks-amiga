@@ -6,7 +6,8 @@
  * selects all, C copies the selection a bar later, + / - zoom. A click on the
  * keyboard plays the key. Under the notes the velocities: dragging there
  * with Select selects the notes starting in that time range (XGworks'
- * control section selection; Shift adds, a click selects none). */
+ * control section selection; Shift adds, a click selects none), with Draw
+ * a straight line sets their velocities (a click: the notes under it). */
 #include <exec/types.h>
 #include <intuition/intuition.h>
 #include <intuition/gadgetclass.h>
@@ -34,7 +35,7 @@ extern struct Library *GadToolsBase;
 
 enum { R_TOOL = 1, R_GRID, R_CH, R_VEL, R_HOUT, R_HIN, R_VOUT, R_VIN, R_UNDO, R_HPROP, R_VPROP };
 enum { TOOL_SELECT, TOOL_DRAW, TOOL_ERASE };
-enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_RUBBER, DRAG_DRAW, DRAG_KEY, DRAG_LANE };
+enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_RUBBER, DRAG_DRAW, DRAG_KEY, DRAG_LANE, DRAG_VLINE };
 
 static struct Window *rw;
 static struct Gadget *rgl, *rg_vel, *hprop, *vprop;
@@ -410,6 +411,12 @@ static void drag_xor(App *a)
         SetDrMd(rp, JAM1);
         return;
     }
+    if (drag == DRAG_VLINE) {
+        /* the pencil's line over the velocity lane */
+        Move(rp, dx0, dy0); Draw(rp, dx1, dy1);
+        SetDrMd(rp, JAM1);
+        return;
+    }
     if (drag == DRAG_RUBBER) {
         Move(rp, dx0, dy0); Draw(rp, dx1, dy0); Draw(rp, dx1, dy1); Draw(rp, dx0, dy1); Draw(rp, dx0, dy0);
         SetDrMd(rp, JAM1);
@@ -452,6 +459,23 @@ static int commit(App *a, const char *what)
     draw(a);
     title(a);
     return 1;
+}
+
+/* the velocity at a height of the velocity lane (1..127) */
+static int lane_vel(WORD y)
+{
+    long v = (long)(vy1 - y) * 127 / (vy1 - vy0 > 0 ? vy1 - vy0 : 1);
+    return v < 1 ? 1 : v > 127 ? 127 : (int)v;
+}
+
+/* the notes shown starting in [t0, t1] */
+static int notes_in(App *a, uint32_t t0, uint32_t t1)
+{
+    const EdTrack *t = &a->ed.trk[rtrk];
+    uint32_t i;
+    int n = 0;
+    for (i = 0; i < t->n; i++) n += ro_is_note(&t->ev[i], rch) && t->ev[i].tick >= t0 && t->ev[i].tick <= t1;
+    return n;
 }
 
 static void show_vel(App *a, long i)
@@ -552,6 +576,16 @@ int pr_handle(App *a)
                     drag_xor(a);
                     break;
                 }
+                if (tool == TOOL_DRAW && mx >= ax0 && mx <= ax1 && my >= vy0 && my <= vy1) {
+                    /* the pencil in the velocity lane: a straight line sets the velocities */
+                    dx0 = dx1 = mx; dy0 = dy1 = my;
+                    drag = DRAG_VLINE;
+                    ReportMouse(TRUE, rw);
+                    drag_xor(a);
+                    snprintf(status, sizeof status, "velocity %d", lane_vel(my));
+                    title(a);
+                    break;
+                }
                 if (mx < ax0 || mx > ax1 || my < ay0 || my > ay1) break;
                 t = (uint32_t)tx(mx);
                 i = ro_hit(&a->ed, (uint32_t)rtrk, rch, t, key);
@@ -625,6 +659,15 @@ int pr_handle(App *a)
                                        0, 127, (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
                     cursor_tick = 0xFFFFFFFFUL;
                     draw(a);
+                } else if (d == DRAG_VLINE) {
+                    /* a click: the notes under the pointer (+-2 pixels) */
+                    uint32_t t0 = (uint32_t)tx(dx1 != dx0 ? dx0 : (WORD)(dx0 - 2 < ax0 ? ax0 : dx0 - 2));
+                    uint32_t t1 = (uint32_t)tx(dx1 != dx0 ? dx1 : (WORD)(dx0 + 2));
+                    if (notes_in(a, t0 < t1 ? t0 : t1, t0 < t1 ? t1 : t0)) {
+                        app_ed_begin(a);
+                        ro_vel_line(&a->ed, (uint32_t)rtrk, rch, t0, dx1 != dx0 ? lane_vel(dy0) : lane_vel(dy1), t1, lane_vel(dy1));
+                        changed |= commit(a, "velocity drawn");
+                    } else status[0] = 0;
                 } else if (d == DRAG_RUBBER) {
                     ro_select_rect(&a->ed, (uint32_t)rtrk, rch, (uint32_t)tx(dx0 < dx1 ? dx0 : dx1), (uint32_t)tx(dx0 < dx1 ? dx1 : dx0) + 1,
                                    ky(dy0), ky(dy1), (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
@@ -647,10 +690,19 @@ int pr_handle(App *a)
             drag_xor(a);
             if (mx < ax0) mx = ax0;
             if (mx > ax1) mx = ax1;
-            if (drag != DRAG_LANE && my < ay0) my = ay0;
-            if (drag != DRAG_LANE && my > ay1) my = ay1;
+            if (drag == DRAG_VLINE) {
+                if (my < vy0) my = vy0;
+                if (my > vy1) my = vy1;
+            } else if (drag != DRAG_LANE) {
+                if (my < ay0) my = ay0;
+                if (my > ay1) my = ay1;
+            }
             dx1 = mx; dy1 = my;
             drag_xor(a);
+            if (drag == DRAG_VLINE) {
+                snprintf(status, sizeof status, "velocity %d", lane_vel(my));
+                title(a);
+            }
             break;
         case IDCMP_RAWKEY: {
             int shift = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;

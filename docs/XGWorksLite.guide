@@ -348,7 +348,9 @@ Tools (the first gadget):
           notes starting in that time range (XGworks' control section
           selection; Shift adds, a click there selects none)
   @{b}Draw@{ub}    click on empty space for a new note (a grid step long), or drag
-          to the length you want
+          to the length you want; in the velocities drag a straight line:
+          the notes starting under it get its velocities (a click: the
+          notes under the pointer get that velocity; the title shows it)
   @{b}Erase@{ub}   click a note to delete it
 
   @{b}Grid@{ub}    1/4 ... 1/32, triplets, or off

@@ -18,6 +18,9 @@ int  ro_move_sel(EdSong *s, uint32_t trk, long dt, int dk);
 /* Lengthen / shorten the selected notes by dd ticks (at least `min`). */
 int  ro_size_sel(EdSong *s, uint32_t trk, long dd, uint32_t min);
 int  ro_vel_sel(EdSong *s, uint32_t trk, int vel);
+/* The pencil in the velocity lane: notes starting in [t0, t1] (either order)
+ * get the velocity on the straight line from (t0, v0) to (t1, v1), 1..127. */
+int  ro_vel_line(EdSong *s, uint32_t trk, int ch, uint32_t t0, int v0, uint32_t t1, int v1);
 int  ro_delete_sel(EdSong *s, uint32_t trk);
 /* A new note, the only one selected; returns its index (-1 = no memory). */
 long ro_add_note(EdSong *s, uint32_t trk, int ch, uint32_t tick, int key, int vel, uint32_t dur);

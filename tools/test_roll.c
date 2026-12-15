@@ -75,6 +75,29 @@ static void one(const char *name)
     /* delete the copies */
     CHECK(ro_delete_sel(&s, t) == k, "delete");
     CHECK(notes(&s, t) == before, "back to the notes before");
+    /* the pencil's line in the velocity lane: from 20 to 120 over the first bar */
+    {
+        uint32_t t0 = first.tick, t1 = first.tick + s.ppqn * 4;
+        int m = ro_vel_line(&s, t, ch, t1, 120, t0, 20), bad = 0;
+        CHECK(m >= 1, "velocity line");
+        for (i = 0; i < (long)s.trk[t].n; i++) {
+            const EdEv *e = &s.trk[t].ev[i];
+            long want;
+            if (!ro_is_note(e, ch) || e->tick < t0 || e->tick > t1) continue;
+            want = 20 + (100L * (long)(e->tick - t0) * 2 + (long)(t1 - t0)) / (2 * (long)(t1 - t0));
+            bad += e->d2 != want;
+        }
+        CHECK(!bad, "velocities on the line");
+        /* below the lane: velocity 1, the notes stay notes */
+        m = notes(&s, t);
+        ro_vel_line(&s, t, ch, t0, -5, t1, -5);
+        for (i = 0, bad = 0; i < (long)s.trk[t].n; i++) {
+            const EdEv *e = &s.trk[t].ev[i];
+            bad += (e->st & 0xF0) == 0x90 && (e->st & 0x0F) == ch && e->tick >= t0 && e->tick <= t1 && e->d2 != 1;
+        }
+        CHECK(!bad && notes(&s, t) == m, "velocity at least 1");
+        CHECK(stable(&s), "song after velocity line");
+    }
     /* a new note, then everything selected */
     CHECK(ro_add_note(&s, t, ch, ro_snap(1000, s.ppqn / 4), 60, 99, s.ppqn) >= 0, "add");
     CHECK(ro_count_sel(&s, t) == 1 && notes(&s, t) == before + 1, "the new note alone selected");

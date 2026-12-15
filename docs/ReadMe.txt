@@ -75,7 +75,8 @@ XGWorksLite - the window
              Erase, drag to move, drag the right end for the length, a
              rectangle selects; grid, channel, velocity, zoom; Del, cursor
              keys, A (all), C (copy a bar later). Velocities under the notes;
-             dragging over them selects the notes of that time range.
+             dragging over them selects the notes of that time range,
+             with Draw a straight line there sets their velocities.
 
   Drums...   the Drum editor: a row per drum (GM names), a column per grid
              step; a click puts / takes a hit; the drum name plays it.

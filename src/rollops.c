@@ -127,6 +127,32 @@ int ro_vel_sel(EdSong *s, uint32_t trk, int vel)
     return n;
 }
 
+int ro_vel_line(EdSong *s, uint32_t trk, int ch, uint32_t t0, int v0, uint32_t t1, int v1)
+{
+    uint32_t i;
+    int n = 0;
+    if (trk >= s->ntrk) return 0;
+    if (t0 > t1) { uint32_t t = t0; int v = v0; t0 = t1; v0 = v1; t1 = t; v1 = v; }
+    for (i = 0; i < s->trk[trk].n; i++) {
+        EdEv *e = &s->trk[trk].ev[i];
+        long v, d, w;
+        if (!ro_is_note(e, ch) || e->tick < t0 || e->tick > t1) continue;
+        /* the span scaled under 2^20 ticks so that 127 * 2 * span fits in 32 bits */
+        d = (long)(t1 - t0); w = (long)(e->tick - t0);
+        while (d >= (1L << 20)) { d >>= 1; w >>= 1; }
+        if (!d) v = v1;
+        else {
+            long q = ((long)(v1 > v0 ? v1 - v0 : v0 - v1) * w * 2 + d) / (2 * d);
+            v = v1 > v0 ? v0 + q : v0 - q;
+        }
+        if (v < 1) v = 1;
+        if (v > 127) v = 127;
+        e->d2 = (uint8_t)v;
+        n++;
+    }
+    return n;
+}
+
 int ro_delete_sel(EdSong *s, uint32_t trk)
 {
     uint32_t i, o = 0;
