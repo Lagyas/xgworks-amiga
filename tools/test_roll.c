@@ -98,6 +98,27 @@ static void one(const char *name)
         CHECK(!bad && notes(&s, t) == m, "velocity at least 1");
         CHECK(stable(&s), "song after velocity line");
     }
+    /* the clipboard: the selected notes copied, pasted two bars on (channel kept), cut */
+    {
+        RoClip c = { 0 };
+        uint32_t at = first.tick + s.ppqn * 8;
+        int m = notes(&s, t), sel = ro_select_rect(&s, t, -1, 0, first.tick + s.ppqn * 4, 0, 127, 0);
+        CHECK(ro_clip_take(&s, t, &c) == sel && sel >= 1, "clip take");
+        CHECK(c.ev[0].tick == 0, "clip from 0");
+        CHECK(ro_clip_paste(&s, t, &c, at, -1) == sel && notes(&s, t) == m + sel, "paste");
+        CHECK(ro_count_sel(&s, t) == sel, "the pasted notes selected");
+        for (i = 0; i < (long)s.trk[t].n; i++) if (s.trk[t].ev[i].sel) break;
+        CHECK(i < (long)s.trk[t].n && s.trk[t].ev[i].tick == at, "pasted there");
+        CHECK(stable(&s), "song after paste");
+        CHECK(ro_delete_sel(&s, t) == sel && notes(&s, t) == m, "pasted notes cut");
+        /* with a channel shown: pasted on that channel */
+        CHECK(ro_clip_paste(&s, t, &c, at, 9) == sel, "paste on a channel");
+        for (i = 0, m = 0; i < (long)s.trk[t].n; i++) m += s.trk[t].ev[i].sel && (s.trk[t].ev[i].st & 0x0F) != 9;
+        CHECK(!m, "all on that channel");
+        ro_delete_sel(&s, t);
+        ro_clip_free(&c);
+        CHECK(!c.ev && !c.n && ro_clip_paste(&s, t, &c, 0, -1) == 0, "empty clipboard");
+    }
     /* a new note, then everything selected */
     CHECK(ro_add_note(&s, t, ch, ro_snap(1000, s.ppqn / 4), 60, 99, s.ppqn) >= 0, "add");
     CHECK(ro_count_sel(&s, t) == 1 && notes(&s, t) == before + 1, "the new note alone selected");

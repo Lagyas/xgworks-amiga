@@ -4,7 +4,8 @@
  * / drag draws a note), Erase. Keys: Del deletes, cursor up / down moves the
  * selection a half-tone (Shift: an octave), left / right a grid step, A
  * selects all, C copies the selection a bar later, + / - zoom. A click on the
- * keyboard plays the key. Under the notes the velocities: dragging there
+ * keyboard plays the key. Amiga+C / X / V copy, cut, paste (at the song
+ * position). Under the notes the velocities: dragging there
  * with Select selects the notes starting in that time range (XGworks'
  * control section selection; Shift adds, a click selects none), with Draw
  * a straight line sets their velocities (a click: the notes under it). */
@@ -478,6 +479,34 @@ static int notes_in(App *a, uint32_t t0, uint32_t t1)
     return n;
 }
 
+/* the clipboard, kept while the program runs (also for another track) */
+static RoClip clip;
+
+/* Amiga+C copies, Amiga+X cuts the selected notes, Amiga+V pastes them at
+ * the song position (on the grid); returns whether the song changed */
+static int clip_key(App *a, int k)
+{
+    int n;
+    if (k == 'c' || k == 'x') {
+        if (!(n = ro_clip_take(&a->ed, (uint32_t)rtrk, &clip))) return 0;
+        if (k == 'x') {
+            app_ed_begin(a);
+            ro_delete_sel(&a->ed, (uint32_t)rtrk);
+            return commit(a, "cut");
+        }
+        snprintf(status, sizeof status, "copied %d", n);
+        title(a);
+        return 0;
+    }
+    if (k == 'v' && clip.n) {
+        uint32_t at = ro_snap(xg_us_tick(&a->song, a->pos_us), grid_ticks(a));
+        app_ed_begin(a);
+        n = ro_clip_paste(&a->ed, (uint32_t)rtrk, &clip, at, rch);
+        return commit(a, n < 0 ? "not enough memory" : "pasted at the song position");
+    }
+    return 0;
+}
+
 static void show_vel(App *a, long i)
 {
     if (i >= 0) {
@@ -708,6 +737,13 @@ int pr_handle(App *a)
             int shift = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
             long dt = 0;
             int dk = 0;
+            if (qual & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) {
+                /* Amiga+C / X / V, when they come as raw keys */
+                if (code == 0x33) changed |= clip_key(a, 'c');
+                else if (code == 0x32) changed |= clip_key(a, 'x');
+                else if (code == 0x34) changed |= clip_key(a, 'v');
+                break;
+            }
             if (code == 0x46 && ro_count_sel(&a->ed, (uint32_t)rtrk)) {          /* Del */
                 app_ed_begin(a);
                 ro_delete_sel(&a->ed, (uint32_t)rtrk);
@@ -727,6 +763,10 @@ int pr_handle(App *a)
             break;
         }
         case IDCMP_VANILLAKEY:
+            if (qual & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) {
+                changed |= clip_key(a, code | 0x20);
+                break;
+            }
             if (code == 'a' || code == 'A') { ro_select_all(&a->ed, (uint32_t)rtrk, rch); cursor_tick = 0xFFFFFFFFUL; draw(a); title(a); }
             else if ((code == 'c' || code == 'C') && ro_count_sel(&a->ed, (uint32_t)rtrk)) {
                 /* a copy one bar later */

@@ -208,6 +208,48 @@ int ro_copy_sel(EdSong *s, uint32_t trk, long dt)
     return n;
 }
 
+void ro_clip_free(RoClip *c)
+{
+    free(c->ev);
+    c->ev = NULL;
+    c->n = 0;
+}
+
+int ro_clip_take(const EdSong *s, uint32_t trk, RoClip *c)
+{
+    uint32_t i, n = 0, first = 0xFFFFFFFFUL;
+    const EdTrack *t;
+    ro_clip_free(c);
+    if (trk >= s->ntrk) return 0;
+    t = &s->trk[trk];
+    for (i = 0; i < t->n; i++)
+        if (t->ev[i].sel && ro_is_note(&t->ev[i], -1)) { n++; if (t->ev[i].tick < first) first = t->ev[i].tick; }
+    if (!n || !(c->ev = (EdEv *)malloc(n * sizeof(EdEv)))) return 0;
+    for (i = 0; i < t->n; i++)
+        if (t->ev[i].sel && ro_is_note(&t->ev[i], -1)) {
+            EdEv *e = &c->ev[c->n++];
+            *e = t->ev[i];
+            e->tick -= first;
+            e->sel = 1;
+        }
+    return (int)c->n;
+}
+
+int ro_clip_paste(EdSong *s, uint32_t trk, const RoClip *c, uint32_t at, int ch)
+{
+    uint32_t i;
+    if (trk >= s->ntrk || !c->n) return 0;
+    ro_select_none(s, trk);
+    for (i = 0; i < c->n; i++) {
+        EdEv e = c->ev[i];
+        e.tick += at;
+        if (ch >= 0) e.st = (uint8_t)((e.st & 0xF0) | (ch & 15));
+        e.sel = 1;
+        if (!ed_insert(s, trk, &e)) return -1;
+    }
+    return (int)c->n;
+}
+
 uint32_t ro_snap(uint32_t tick, uint32_t g)
 {
     return g > 1 ? tick / g * g : tick;

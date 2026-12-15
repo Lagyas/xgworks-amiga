@@ -26,6 +26,14 @@ int  ro_delete_sel(EdSong *s, uint32_t trk);
 long ro_add_note(EdSong *s, uint32_t trk, int ch, uint32_t tick, int key, int vel, uint32_t dur);
 /* Copy the selected notes `dt` ticks later (the copies selected); returns how many. */
 int  ro_copy_sel(EdSong *s, uint32_t trk, long dt);
+/* The clipboard (Amiga+C / X / V): the selected notes, ticks from the first. */
+typedef struct { EdEv *ev; uint32_t n; } RoClip;
+/* The selected notes into the clipboard (the old content freed); returns how many. */
+int  ro_clip_take(const EdSong *s, uint32_t trk, RoClip *c);
+/* The clipboard at tick `at` (ch >= 0: on that channel), the pasted notes
+ * the only ones selected; returns how many (-1 = no memory). */
+int  ro_clip_paste(EdSong *s, uint32_t trk, const RoClip *c, uint32_t at, int ch);
+void ro_clip_free(RoClip *c);
 /* Grid: tick rounded down to the grid g (g <= 1: as it is). */
 uint32_t ro_snap(uint32_t tick, uint32_t g);
 
