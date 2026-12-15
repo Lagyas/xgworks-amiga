@@ -206,3 +206,54 @@ long bk_move(EdSong *s, uint32_t trk, uint32_t bi, long delta, uint32_t bar)
     bk_clip_free(&c);
     return to;
 }
+
+int bk_split(EdSong *s, uint32_t trk, uint32_t bi, uint32_t at, uint32_t bar)
+{
+    EdBlock b;
+    if (trk >= s->ntrk) return 0;
+    bk_materialize(s, trk, bar);
+    if (bi >= s->trk[trk].nblk) return 0;
+    b = s->trk[trk].blk[bi];
+    if (at <= b.start || at >= b.end) return 0;
+    s->trk[trk].blk[bi].end = at;
+    b.start = at;
+    b.has_raw = 0;
+    return add_block(&s->trk[trk], &b);
+}
+
+int bk_glue(EdSong *s, uint32_t trk, uint32_t b0, uint32_t b1, uint32_t bar)
+{
+    EdTrack *t;
+    uint32_t k, end = 0;
+    if (trk >= s->ntrk) return 0;
+    bk_materialize(s, trk, bar);
+    t = &s->trk[trk];
+    if (b0 > b1) { k = b0; b0 = b1; b1 = k; }
+    if (b0 == b1 || b1 >= t->nblk) return 0;
+    for (k = b0; k <= b1; k++) {
+        uint32_t e = t->blk[k].end > t->blk[k].start ? t->blk[k].end : t->blk[k].start;
+        if (e > end) end = e;
+    }
+    t->blk[b0].end = end;
+    memmove(t->blk + b0 + 1, t->blk + b1 + 1, (t->nblk - b1 - 1) * sizeof(EdBlock));
+    t->nblk -= b1 - b0;
+    return 1;
+}
+
+uint32_t bk_set_end(EdSong *s, uint32_t trk, uint32_t bi, uint32_t end, uint32_t bar)
+{
+    EdTrack *t;
+    uint32_t i, last = 0, min;
+    if (trk >= s->ntrk || !bar) return 0;
+    bk_materialize(s, trk, bar);
+    t = &s->trk[trk];
+    if (bi >= t->nblk) return 0;
+    for (i = 0; i < t->n; i++)
+        if (bk_owner(t, t->ev[i].tick) == bi && t->ev[i].tick + 1 > last) last = t->ev[i].tick + 1;
+    min = (last + bar - 1) / bar * bar;
+    if (min < t->blk[bi].start + bar) min = t->blk[bi].start + bar;
+    end = (end + bar / 2) / bar * bar;
+    if (end < min) end = min;
+    t->blk[bi].end = end;
+    return end;
+}

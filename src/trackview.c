@@ -4,7 +4,9 @@
  * with it), double click opens its Piano Roll. Create a block from bar to
  * bar on the selected track, Repeat the selected blocks, Rename, Delete,
  * Copy / Cut / Paste (at a bar of the selected track). M / S in the track
- * column mute / solo. Undo-able. */
+ * column mute / solo. The tools (Track.hlp): Pencil (a new block on empty
+ * bars, a block's end), Eraser, Scissors (split at the nearest bar), Glue
+ * (two blocks into one, Shift: all between). Undo-able. */
 #include <exec/types.h>
 #include <intuition/intuition.h>
 #include <intuition/gadgetclass.h>
@@ -45,7 +47,14 @@
 
 extern struct Library *GadToolsBase;
 
-enum { V_FROM = 1, V_TO, V_CREATE, V_COUNT, V_REPEAT, V_NAME, V_COPY, V_CUT, V_PASTE, V_DEL, V_OUT, V_IN, V_UNDO, V_HPROP, V_VPROP, V_INFO, V_DMCH, V_DMNOTE, V_ROLL, V_LIST, V_SOUND };
+enum { V_FROM = 1, V_TO, V_CREATE, V_COUNT, V_REPEAT, V_NAME, V_COPY, V_CUT, V_PASTE, V_DEL, V_OUT, V_IN, V_UNDO, V_HPROP, V_VPROP, V_INFO, V_DMCH, V_DMNOTE, V_ROLL, V_LIST, V_SOUND, V_TOOL };
+/* the Track View's tools (XGworks' Track.hlp) */
+enum { TT_ARROW, TT_PENCIL, TT_ERASER, TT_SCISSORS, TT_GLUE };
+static const char *const TTOOLS[] = {"Arrow", "Pencil", "Eraser", "Scissors", "Glue", NULL};
+static int ttool;
+static int glue_trk = -1, glue_bi = -1;   /* Glue: the first block clicked */
+/* drag: 1 = move the selected blocks, 2 = the pencil on a block's end, 3 = the pencil's new block */
+enum { DR_MOVE = 1, DR_END, DR_NEW };
 
 static struct Window *vw;
 static struct Gadget *vgl, *hprop, *vprop, *g_from, *g_to, *g_count, *g_name, *g_info;
@@ -535,6 +544,20 @@ static void drag_xor(App *a)
     long d = ((long)tx(a, dx1) - (long)tx(a, dx0)) / (long)bar * (long)bar;
     int k;
     SetDrMd(rp, COMPLEMENT);
+    if (drag == DR_END || drag == DR_NEW) {
+        /* the pencil: the block's new end, or the new block, in bars */
+        WORD y = (WORD)(gy0 + (drag_trk - ttop) * rh), xa, xb;
+        uint32_t ta = tx(a, dx0 < dx1 ? dx0 : dx1), tb2 = tx(a, dx0 < dx1 ? dx1 : dx0);
+        if (drag == DR_NEW) { ta = ta / bar * bar; tb2 = (tb2 / bar + 1) * bar; }
+        else { ta = tx(a, dx1); ta = (ta + bar / 2) / bar * bar; tb2 = ta; }
+        xa = xt(a, ta); xb = xt(a, tb2);
+        if (xa < gx0) xa = gx0;
+        if (xb > gx1) xb = gx1;
+        if (drag == DR_END) { Move(rp, xa, y); Draw(rp, xa, (WORD)(y + rh - 2)); Move(rp, (WORD)(xa + 1), y); Draw(rp, (WORD)(xa + 1), (WORD)(y + rh - 2)); }
+        else { Move(rp, xa, y); Draw(rp, xb, y); Draw(rp, xb, (WORD)(y + rh - 2)); Draw(rp, xa, (WORD)(y + rh - 2)); Draw(rp, xa, y); }
+        SetDrMd(rp, JAM1);
+        return;
+    }
     for (k = 0; k < nsel; k++) {
         static EdBlock blks[256];
         int nb = bk_view(&a->ed, (uint32_t)sel[k].trk, bar, blks, 256), r = sel[k].trk - ttop;
@@ -620,8 +643,10 @@ int tv_open(App *a)
         }
         /* the messages on a row of their own */
         y += fh + 7;
-        ng.ng_LeftEdge = (WORD)(scr->WBorLeft + 4); ng.ng_TopEdge = y; ng.ng_Width = 580; ng.ng_GadgetText = NULL; ng.ng_GadgetID = V_INFO;
+        ng.ng_LeftEdge = (WORD)(scr->WBorLeft + 4); ng.ng_TopEdge = y; ng.ng_Width = 496; ng.ng_GadgetText = NULL; ng.ng_GadgetID = V_INFO;
         g = g_info = CreateGadget(TEXT_KIND, g, &ng, GTTX_Text, (ULONG)"Click a track's Sound to choose its program / bank. Demix: click a track, Demix Ch... / Note...", GTTX_Border, TRUE, TAG_DONE);
+        ng.ng_LeftEdge = (WORD)(scr->WBorLeft + 504); ng.ng_Width = 84; ng.ng_GadgetID = V_TOOL;
+        g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)TTOOLS, GTCY_Active, ttool, TAG_DONE);
     }
     tb = (WORD)(y + fh + 7);
     if (!g) { FreeGadgets(vgl); vgl = NULL; FreeVisualInfo(vvi); UnlockPubScreen(NULL, scr); pal_close(); return 0; }
@@ -1096,6 +1121,18 @@ int tv_handle(App *a)
             case V_OUT: if (bpx > 6) bpx -= 6; break;
             case V_IN: if (bpx < 120) bpx += 6; break;
             case V_UNDO: app_undo(a); nsel = 0; changed = 1; break;
+            case V_TOOL: {
+                static const char *const tip[5] = {
+                    "Arrow: click selects (Shift adds), drag moves by bars, double click = Piano Roll.",
+                    "Pencil: drag on empty bars = a new block; drag a block's end = longer / shorter.",
+                    "Eraser: click a block to delete it with its events.",
+                    "Scissors: click a block to split it at the nearest bar.",
+                    "Glue: click a block, then a later / earlier one: one block (Shift: all between)."};
+                ttool = code < 5 ? (int)code : 0;
+                glue_trk = glue_bi = -1;
+                info(tip[ttool]);
+                break;
+            }
             case V_SOUND:
                 if (vtrk < 0) { info("Click a track first."); break; }
                 menu_pick(a, M_XGM);
@@ -1181,7 +1218,66 @@ int tv_handle(App *a)
                 for (k = 0; k < nb; k++)
                     if (t >= blks[k].start && t < (blks[k].end > blks[k].start ? blks[k].end : blks[k].start + bar)) hit = k;
                 GT_SetGadgetAttrs(g_from, vw, NULL, GTIN_Number, t / bar + 1, TAG_DONE);
+                if (ttool == TT_PENCIL) {
+                    /* on a block's last pixels: its end; on empty bars: a new block */
+                    int end_of = -1;
+                    for (k = 0; k < nb; k++) {
+                        WORD xe = xt(a, blks[k].end > blks[k].start ? blks[k].end : blks[k].start + bar);
+                        if (mx >= xe - 4 && mx <= xe + 1) end_of = k;
+                    }
+                    if (end_of < 0 && hit >= 0) { info("Pencil: drag a block's end, or on empty bars."); break; }
+                    nsel = 0;
+                    draw(a);
+                    drag = end_of >= 0 ? DR_END : DR_NEW;
+                    drag_trk = r; drag_bi = end_of;
+                    dx0 = dx1 = mx;
+                    ReportMouse(TRUE, vw);
+                    drag_xor(a);
+                    break;
+                }
                 if (hit < 0) { nsel = 0; draw(a); break; }
+                if (ttool == TT_ERASER || ttool == TT_SCISSORS || ttool == TT_GLUE) {
+                    char m[90];
+                    nsel = 0;
+                    if (ttool == TT_ERASER) {
+                        app_ed_begin(a);
+                        bk_materialize(&a->ed, (uint32_t)r, bar);
+                        bk_remove(&a->ed, (uint32_t)r, (uint32_t)hit);
+                        app_ed_commit(a);
+                        info("Block deleted with its events.");
+                        changed = 1;
+                    } else if (ttool == TT_SCISSORS) {
+                        /* at the bar nearest to the click */
+                        uint32_t at = (t + bar / 2) / bar * bar;
+                        uint32_t be = blks[hit].end > blks[hit].start ? blks[hit].end : blks[hit].start + bar;
+                        if (at <= blks[hit].start || at >= be) { info("Scissors: click nearer to a bar inside the block."); break; }
+                        app_ed_begin(a);
+                        bk_split(&a->ed, (uint32_t)r, (uint32_t)hit, at, bar);
+                        app_ed_commit(a);
+                        snprintf(m, sizeof m, "Block split at bar %lu.", (unsigned long)(at / bar + 1));
+                        info(m);
+                        changed = 1;
+                    } else if (glue_trk == r && glue_bi >= 0 && glue_bi != hit) {
+                        int lo = glue_bi < hit ? glue_bi : hit, hi = glue_bi < hit ? hit : glue_bi;
+                        if (hi - lo > 1 && !(qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT))) {
+                            info("Glue: blocks lie between - Shift-click to glue them all.");
+                            break;
+                        }
+                        app_ed_begin(a);
+                        bk_glue(&a->ed, (uint32_t)r, (uint32_t)lo, (uint32_t)hi, bar);
+                        app_ed_commit(a);
+                        snprintf(m, sizeof m, "%d blocks glued.", hi - lo + 1);
+                        info(m);
+                        glue_trk = glue_bi = -1;
+                        changed = 1;
+                    } else {
+                        glue_trk = r; glue_bi = hit;
+                        if (nsel < 64) { sel[0].trk = r; sel[0].bi = hit; nsel = 1; }
+                        info("Glue: now click the block to join it to.");
+                    }
+                    draw(a);
+                    break;
+                }
                 if (is_sel(r, hit) && DoubleClick(cs, cm, s, mi)) {
                     /* its Piano Roll */
                     pr_open(a);
@@ -1199,6 +1295,25 @@ int tv_handle(App *a)
                 dx0 = dx1 = mx;
                 ReportMouse(TRUE, vw);
                 drag_xor(a);
+            } else if (code == SELECTUP && (drag == DR_END || drag == DR_NEW)) {
+                int d = drag;
+                char m[80];
+                drag_xor(a);
+                drag = 0;
+                ReportMouse(FALSE, vw);
+                app_ed_begin(a);
+                if (d == DR_END) {
+                    uint32_t e = bk_set_end(&a->ed, (uint32_t)drag_trk, (uint32_t)drag_bi, tx(a, dx1), bar);
+                    snprintf(m, sizeof m, "The block ends at bar %lu.", (unsigned long)(e / bar + 1));
+                } else {
+                    uint32_t ta = tx(a, dx0 < dx1 ? dx0 : dx1) / bar * bar, tb2 = (tx(a, dx0 < dx1 ? dx1 : dx0) / bar + 1) * bar;
+                    bk_create(&a->ed, (uint32_t)drag_trk, ta, tb2, "New Block", bar);
+                    snprintf(m, sizeof m, "New block, bars %lu - %lu.", (unsigned long)(ta / bar + 1), (unsigned long)(tb2 / bar));
+                }
+                app_ed_commit(a);
+                info(m);
+                changed = 1;
+                draw(a);
             } else if (code == SELECTUP && drag) {
                 long d = ((long)tx(a, dx1) - (long)tx(a, dx0)) / (long)bar * (long)bar;
                 drag_xor(a);

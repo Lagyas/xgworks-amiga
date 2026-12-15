@@ -270,6 +270,21 @@ editor, @{b}Demix by Channel...@{ub}, @{b}Demix by Note...@{ub}, Transpose..., J
                     after it); the selected track's channel is ticked
   Both work on the selected track or on all tracks; Undo takes it back.
 
+The tool (the cycle gadget at the right of the message row, XGworks'
+Track.hlp):
+
+  @{b}Arrow@{ub}     select, drag to move, double click = Piano Roll (as below)
+  @{b}Pencil@{ub}    drag on empty bars: a new empty block over them; drag a
+            block's end (its last pixels): longer or shorter, in bars, not
+            before its last event, a bar at least
+  @{b}Eraser@{ub}    click a block: deleted with its events
+  @{b}Scissors@{ub}  click a block: split at the bar nearest to the click (both
+            parts keep the name; the events stay where they are)
+  @{b}Glue@{ub}      click a block, then another of the same track: one block
+            (the first one's name, to the last one's end); with blocks
+            between them Shift-click glues them all
+  Each is one Undo step.
+
 The Master menu (XGworks' Master Track and markers):
 
   @{b}Master Track@{ub} (Amiga+K)  the Event List of the first track showing its

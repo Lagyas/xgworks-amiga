@@ -66,6 +66,31 @@ static void one(const char *name)
             CHECK(!strcmp(s.trk[t].blk[nb].name, "Chorus"), "renamed");
         }
     }
+    /* the tools: Scissors, Glue, Pencil (the block's end) */
+    {
+        uint32_t nb0 = s.trk[t].nblk, ev0 = s.trk[t].n, bi, st, en, own0 = 0, own1 = 0, i;
+        for (bi = 0; bi < s.trk[t].nblk && s.trk[t].blk[bi].end < s.trk[t].blk[bi].start + 2 * bar; bi++) {}
+        if (bi < s.trk[t].nblk) {
+            st = s.trk[t].blk[bi].start; en = s.trk[t].blk[bi].end;
+            for (i = 0; i < s.trk[t].n; i++) own0 += bk_owner(&s.trk[t], s.trk[t].ev[i].tick) == bi;
+            CHECK(!bk_split(&s, t, bi, st, bar) && !bk_split(&s, t, bi, en, bar), "no split at the ends");
+            CHECK(bk_split(&s, t, bi, st + bar, bar) && s.trk[t].nblk == nb0 + 1, "split");
+            CHECK(s.trk[t].blk[bi].end == st + bar && s.trk[t].blk[bi + 1].start == st + bar && s.trk[t].blk[bi + 1].end == en, "the two parts");
+            CHECK(!strcmp(s.trk[t].blk[bi].name, s.trk[t].blk[bi + 1].name), "the same name");
+            CHECK(s.trk[t].n == ev0, "no event lost by the split");
+            CHECK(bk_glue(&s, t, bi + 1, bi, bar) && s.trk[t].nblk == nb0, "glued back");
+            CHECK(s.trk[t].blk[bi].start == st && s.trk[t].blk[bi].end == en, "one block again");
+            for (i = 0; i < s.trk[t].n; i++) own1 += bk_owner(&s.trk[t], s.trk[t].ev[i].tick) == bi;
+            CHECK(own1 == own0 && s.trk[t].n == ev0, "its events again");
+            /* the pencil: not shorter than its last event, a bar at least, on bars */
+            k = bk_set_end(&s, t, bi, st, bar);
+            CHECK(k >= st + bar && k % bar == 0, "a bar at least");
+            for (i = 0; i < s.trk[t].n; i++)
+                if (bk_owner(&s.trk[t], s.trk[t].ev[i].tick) == bi) CHECK(s.trk[t].ev[i].tick < k, "not before its last event");
+            CHECK(bk_set_end(&s, t, bi, en + 3 * bar + 5, bar) == en + 3 * bar, "longer, on the bar");
+            bk_set_end(&s, t, bi, en, bar);
+        }
+    }
     /* as .XWS and back: the same blocks (start, name) on that track */
     x = xws_write(&s, &xn);
     CHECK(x != NULL, "xws written");
