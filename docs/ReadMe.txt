@@ -78,7 +78,10 @@ XGWorksLite - the window
              (copy, cut, paste at the song position); a click on the
              ruler sets the song position (Shift: L, Alt: R). Velocities under the notes;
              dragging over them selects the notes of that time range,
-             with Draw a straight line there sets their velocities.
+             with Draw a straight line there sets their velocities. The lane
+             can show a controller instead (pitch bend, modulation, volume,
+             pan, expression, sustain, reverb, chorus): select, draw a
+             line of events, erase.
 
   Drums...   the Drum editor: a row per drum (GM names), a column per grid
              step; a click puts / takes a hit; the drum name plays it.

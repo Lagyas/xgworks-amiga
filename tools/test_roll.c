@@ -119,6 +119,37 @@ static void one(const char *name)
         ro_clip_free(&c);
         CHECK(!c.ev && !c.n && ro_clip_paste(&s, t, &c, 0, -1) == 0, "empty clipboard");
     }
+    /* controllers in the lane: a modulation line over a bar, a pitch bend line, select, erase */
+    {
+        uint32_t q = s.ppqn, k2, total = s.trk[t].n;
+        long last = -1;
+        int m = ro_ctl_line(&s, t, ch, 1, q * 4, 127, 0, 0, q / 4), up = 1, cnt = 0, pb;
+        CHECK(m == 17, "17 modulation events (every 16th and the end)");
+        for (k2 = 0; k2 < s.trk[t].n; k2++) {
+            long v = ro_ctl_val(&s.trk[t].ev[k2], 1, ch);
+            if (v < 0 || s.trk[t].ev[k2].tick > q * 4) continue;
+            cnt++;
+            if (v < last) up = 0;
+            last = v;
+        }
+        CHECK(cnt == 17 && up && last == 127, "rising to 127");
+        for (k2 = 1; k2 < s.trk[t].n; k2++) CHECK(s.trk[t].ev[k2 - 1].tick <= s.trk[t].ev[k2].tick, "order after line");
+        /* again over the same range: replaced, not added */
+        total = s.trk[t].n;
+        CHECK(ro_ctl_line(&s, t, ch, 1, 0, 64, q * 4, 64, q / 4) == 17 && s.trk[t].n == total, "line replaces");
+        pb = ro_ctl_line(&s, t, ch, RO_PB, q, 8192, q * 2, 16383, q / 2);
+        CHECK(pb == 3, "pitch bend line");
+        for (k2 = 0, last = -1; k2 < s.trk[t].n; k2++) {
+            long v = ro_ctl_val(&s.trk[t].ev[k2], RO_PB, ch);
+            if (v >= 0 && s.trk[t].ev[k2].tick == q * 2) last = v;
+        }
+        CHECK(last == 16383, "pitch bend to the top");
+        CHECK(stable(&s), "song after controllers");
+        CHECK(ro_ctl_select(&s, t, ch, 1, 0, q * 4 + 1, 0) == 17, "select modulation");
+        CHECK(ro_ctl_erase(&s, t, ch, 1, 0, q * 4) == 17 && ro_ctl_erase(&s, t, ch, RO_PB, q, q * 2) == 3, "erase");
+        CHECK(ro_ctl_select(&s, t, ch, 1, 0, q * 4 + 1, 0) == 0, "erased");
+        ro_select_none(&s, t);
+    }
     /* a new note, then everything selected */
     CHECK(ro_add_note(&s, t, ch, ro_snap(1000, s.ppqn / 4), 60, 99, s.ppqn) >= 0, "add");
     CHECK(ro_count_sel(&s, t) == 1 && notes(&s, t) == before + 1, "the new note alone selected");

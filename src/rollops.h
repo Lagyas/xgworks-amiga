@@ -26,6 +26,19 @@ int  ro_delete_sel(EdSong *s, uint32_t trk);
 long ro_add_note(EdSong *s, uint32_t trk, int ch, uint32_t tick, int key, int vel, uint32_t dur);
 /* Copy the selected notes `dt` ticks later (the copies selected); returns how many. */
 int  ro_copy_sel(EdSong *s, uint32_t trk, long dt);
+/* Controllers in the lane under the notes (XGworks' control section):
+ * ctl 0..127 = that control change, RO_PB = pitch bend (0..16383, centre 8192). */
+#define RO_PB 128
+/* The value of an event of that controller (channel ch, -1 = any), else -1. */
+long ro_ctl_val(const EdEv *e, int ctl, int ch);
+/* Its events in [t0, t1) selected (add = keep the others); returns how many are selected. */
+int  ro_ctl_select(EdSong *s, uint32_t trk, int ch, int ctl, uint32_t t0, uint32_t t1, int add);
+/* The pencil: its events of channel ch in [t0, t1] replaced by a straight
+ * line from (t0, v0) to (t1, v1), an event every `step` ticks and at t1 (a
+ * click, t0 == t1: one event); returns the events written (-1 = no memory). */
+int  ro_ctl_line(EdSong *s, uint32_t trk, int ch, int ctl, uint32_t t0, long v0, uint32_t t1, long v1, uint32_t step);
+/* The eraser: its events (channel ch, -1 = any) in [t0, t1] deleted; returns how many. */
+int  ro_ctl_erase(EdSong *s, uint32_t trk, int ch, int ctl, uint32_t t0, uint32_t t1);
 /* The clipboard (Amiga+C / X / V): the selected notes, ticks from the first. */
 typedef struct { EdEv *ev; uint32_t n; } RoClip;
 /* The selected notes into the clipboard (the old content freed); returns how many. */

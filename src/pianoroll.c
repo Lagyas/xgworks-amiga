@@ -9,7 +9,10 @@
  * position). Under the notes the velocities: dragging there
  * with Select selects the notes starting in that time range (XGworks'
  * control section selection; Shift adds, a click selects none), with Draw
- * a straight line sets their velocities (a click: the notes under it). */
+ * a straight line sets their velocities (a click: the notes under it).
+ * The lane gadget shows a controller there instead (pitch bend, modulation,
+ * volume, pan, expression, sustain, reverb, chorus): Select selects its
+ * events, Draw writes a line of them (every grid step), Erase deletes them. */
 #include <exec/types.h>
 #include <intuition/intuition.h>
 #include <intuition/gadgetclass.h>
@@ -36,7 +39,7 @@
 
 extern struct Library *GadToolsBase;
 
-enum { R_TOOL = 1, R_GRID, R_CH, R_VEL, R_HOUT, R_HIN, R_VOUT, R_VIN, R_UNDO, R_HPROP, R_VPROP };
+enum { R_TOOL = 1, R_GRID, R_CH, R_VEL, R_HOUT, R_HIN, R_VOUT, R_VIN, R_UNDO, R_HPROP, R_VPROP, R_LANE };
 enum { TOOL_SELECT, TOOL_DRAW, TOOL_ERASE };
 enum { DRAG_NONE, DRAG_MOVE, DRAG_SIZE, DRAG_RUBBER, DRAG_DRAW, DRAG_KEY, DRAG_LANE, DRAG_VLINE };
 
@@ -60,6 +63,10 @@ static char status[100];
 
 static const char *const TOOLS[] = {"Select", "Draw", "Erase", NULL};
 static const char *const GRIDS[] = {"1/4", "1/8", "1/16", "1/32", "1/4 T", "1/8 T", "Off", NULL};
+/* the lane under the notes: velocity or a controller (XGworks' control section) */
+static const char *const LANES[] = {"Vel", "PBend", "Mod", "Vol", "Pan", "Expr", "Sust", "Rev", "Cho", NULL};
+static const int LANE_CTL[] = {-1, RO_PB, 1, 7, 10, 11, 64, 91, 93};
+static int lane;
 static const char *const CHS[] = {"All", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", NULL};
 
 int pr_is_open(void) { return rw != NULL; }
@@ -95,7 +102,7 @@ static void layout(void)
     ry0 = tb;
     ay0 = (WORD)(ry0 + fh + 3);
     vy1 = (WORD)(rw->Height - rw->BorderBottom - 1);
-    vy0 = (WORD)(vy1 - 30);
+    vy0 = (WORD)(vy1 - 40);
     ay1 = (WORD)(vy0 - 3);
     if (ay1 < ay0 + kh) ay1 = (WORD)(ay0 + kh);
 }
@@ -207,7 +214,7 @@ static void draw(App *a)
             if (x0 < ax0) x0 = ax0;
             if (x1 > ax1) x1 = ax1;
             /* the velocity */
-            if (x0 <= ax1) {
+            if (!lane && x0 <= ax1) {
                 WORD h = (WORD)(e->d2 * (vy1 - vy0) / 127);
                 SetAPen(rp, e->sel ? pal(PAL_RED, pen_tx) : pal(PAL_NOTE, pen_fill));
                 RectFill(rp, x0, (WORD)(vy1 - h), (WORD)(x0 + 1 > ax1 ? ax1 : x0 + 1), vy1);
@@ -223,6 +230,25 @@ static void draw(App *a)
                 SetAPen(rp, pal(PAL_BLACK, pen_tx));
                 Move(rp, x0, y1); Draw(rp, x0, y0); Draw(rp, x1, y0); Draw(rp, x1, y1); Draw(rp, x0, y1);
             }
+        }
+    }
+    if (lane && rtrk >= 0 && (uint32_t)rtrk < a->ed.ntrk) {
+        /* the controller: a bar per event (pitch bend from the centre line) */
+        int c = LANE_CTL[lane];
+        long max = c == RO_PB ? 16383 : 127;
+        WORD mid = (WORD)(vy1 - (long)(vy1 - vy0) * 8192 / 16383);
+        t = &a->ed.trk[rtrk];
+        if (c == RO_PB) { SetAPen(rp, pal(PAL_BEAT, pen_bg)); Move(rp, ax0, mid); Draw(rp, ax1, mid); }
+        for (i = 0; i < t->n; i++) {
+            const EdEv *e = &t->ev[i];
+            long v = ro_ctl_val(e, c, rch);
+            WORD x0, y;
+            if (v < 0 || e->tick < htop || e->tick > end_tick) continue;
+            x0 = xt(e->tick);
+            y = (WORD)(vy1 - (long)(vy1 - vy0) * v / max);
+            SetAPen(rp, e->sel ? pal(PAL_RED, pen_tx) : pal(PAL_NOTE, pen_fill));
+            if (c == RO_PB) RectFill(rp, x0, y < mid ? y : mid, (WORD)(x0 + 1 > ax1 ? ax1 : x0 + 1), y < mid ? mid : y);
+            else RectFill(rp, x0, y, (WORD)(x0 + 1 > ax1 ? ax1 : x0 + 1), vy1);
         }
     }
     cursor_xor();
@@ -323,12 +349,14 @@ int pr_open(App *a)
         }
         ng.ng_LeftEdge = x + 4; ng.ng_Width = 50; ng.ng_GadgetText = (UBYTE *)"Undo"; ng.ng_GadgetID = R_UNDO;
         g = CreateGadget(BUTTON_KIND, g, &ng, TAG_DONE);
+        ng.ng_LeftEdge = x + 60; ng.ng_Width = 74; ng.ng_GadgetText = NULL; ng.ng_GadgetID = R_LANE;
+        g = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)LANES, GTCY_Active, lane, TAG_DONE);
     }
     tb = (WORD)(tb + fh + 7);
     if (!g) { FreeGadgets(rgl); rgl = NULL; FreeVisualInfo(rvi); UnlockPubScreen(NULL, scr); pal_close(); return 0; }
     rw = OpenWindowTags(NULL, WA_Title, (ULONG)"Piano Roll", WA_Left, 0, WA_Top, scr->BarHeight + 1,
         WA_Width, scr->Width > 700 ? 680 : scr->Width, WA_Height, scr->Height - scr->BarHeight - 1 > 400 ? 400 : scr->Height - scr->BarHeight - 1,
-        WA_MinWidth, 560, WA_MinHeight, 140, WA_MaxWidth, ~0, WA_MaxHeight, ~0,
+        WA_MinWidth, 640, WA_MinHeight, 140, WA_MaxWidth, ~0, WA_MaxHeight, ~0,
         WA_Gadgets, (ULONG)rgl, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_SizeGadget, TRUE,
         WA_SizeBBottom, TRUE, WA_SizeBRight, TRUE, WA_Activate, TRUE, WA_SimpleRefresh, TRUE, WA_PubScreen, (ULONG)scr,
         WA_IDCMP, IDCMP_CLOSEWINDOW | IDCMP_NEWSIZE | IDCMP_REFRESHWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_RAWKEY |
@@ -471,6 +499,33 @@ static int lane_vel(WORD y)
     return v < 1 ? 1 : v > 127 ? 127 : (int)v;
 }
 
+/* the value at a height of the lane: velocity 1..127, a controller 0..127,
+ * pitch bend 0..16383 */
+static long lane_val(WORD y)
+{
+    long max = LANE_CTL[lane] == RO_PB ? 16383 : 127;
+    long v = (long)(vy1 - y) * max / (vy1 - vy0 > 0 ? vy1 - vy0 : 1);
+    if (!lane) return lane_vel(y);
+    return v < 0 ? 0 : v > max ? max : v;
+}
+
+/* the lane's name and the value at a height, in the title */
+static void lane_status(WORD y)
+{
+    long v = lane_val(y);
+    snprintf(status, sizeof status, "%s %ld", lane ? LANES[lane] : "velocity", LANE_CTL[lane] == RO_PB ? v - 8192 : v);
+}
+
+/* the shown controller's events in [t0, t1] */
+static int ctl_in(App *a, uint32_t t0, uint32_t t1)
+{
+    const EdTrack *t = &a->ed.trk[rtrk];
+    uint32_t i;
+    int n = 0;
+    for (i = 0; i < t->n; i++) n += ro_ctl_val(&t->ev[i], LANE_CTL[lane], rch) >= 0 && t->ev[i].tick >= t0 && t->ev[i].tick <= t1;
+    return n;
+}
+
 /* the notes shown starting in [t0, t1] */
 static int notes_in(App *a, uint32_t t0, uint32_t t1)
 {
@@ -567,6 +622,7 @@ int pr_handle(App *a)
             switch (src->GadgetID) {
             case R_TOOL: tool = code; break;
             case R_GRID: grid = code; break;
+            case R_LANE: lane = code; status[0] = 0; cursor_tick = 0xFFFFFFFFUL; draw(a); break;
             case R_CH: rch = (int)code - 1; ro_select_none(&a->ed, (uint32_t)rtrk); draw(a); break;
             case R_VEL:
                 vel = (int)((struct StringInfo *)src->SpecialInfo)->LongInt;
@@ -618,9 +674,10 @@ int pr_handle(App *a)
                     title(a);
                     break;
                 }
-                if (tool == TOOL_SELECT && mx >= ax0 && mx <= ax1 && my >= vy0 && my <= vy1) {
-                    /* the velocity lane: a time range selects notes */
-                    if (!(qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT))) { ro_select_none(&a->ed, (uint32_t)rtrk); draw(a); }
+                if ((tool == TOOL_SELECT || (tool == TOOL_ERASE && lane)) && mx >= ax0 && mx <= ax1 && my >= vy0 && my <= vy1) {
+                    /* the lane: a time range selects the notes (Vel) or the controller's
+                     * events; with Erase it deletes the events */
+                    if (tool == TOOL_SELECT && !(qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT))) { ro_select_none(&a->ed, (uint32_t)rtrk); draw(a); }
                     dx0 = dx1 = mx; dy0 = dy1 = my;
                     drag = DRAG_LANE;
                     ReportMouse(TRUE, rw);
@@ -633,7 +690,7 @@ int pr_handle(App *a)
                     drag = DRAG_VLINE;
                     ReportMouse(TRUE, rw);
                     drag_xor(a);
-                    snprintf(status, sizeof status, "velocity %d", lane_vel(my));
+                    lane_status(my);
                     title(a);
                     break;
                 }
@@ -704,12 +761,35 @@ int pr_handle(App *a)
                         ro_size_sel(&a->ed, (uint32_t)rtrk, dd, grid_ticks(a) > 1 ? grid_ticks(a) / 2 : 1);
                         changed |= commit(a, "length");
                     }
+                } else if (d == DRAG_LANE && tool == TOOL_ERASE) {
+                    /* a click: the events under the pointer (+-2 pixels) */
+                    WORD xa = dx0 < dx1 ? dx0 : dx1, xb = dx0 < dx1 ? dx1 : dx0;
+                    uint32_t t0, t1;
+                    if (xa == xb) { xa = (WORD)(xa - 2 < ax0 ? ax0 : xa - 2); xb = (WORD)(xb + 2); }
+                    t0 = (uint32_t)tx(xa); t1 = (uint32_t)tx(xb);
+                    if (ctl_in(a, t0, t1)) {
+                        app_ed_begin(a);
+                        ro_ctl_erase(&a->ed, (uint32_t)rtrk, rch, LANE_CTL[lane], t0, t1);
+                        changed |= commit(a, "erased");
+                    }
                 } else if (d == DRAG_LANE) {
-                    if (dx1 != dx0)
-                        ro_select_rect(&a->ed, (uint32_t)rtrk, rch, (uint32_t)tx(dx0 < dx1 ? dx0 : dx1), (uint32_t)tx(dx0 < dx1 ? dx1 : dx0) + 1,
-                                       0, 127, (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
+                    int add = (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0;
+                    uint32_t t0 = (uint32_t)tx(dx0 < dx1 ? dx0 : dx1), t1 = (uint32_t)tx(dx0 < dx1 ? dx1 : dx0) + 1;
+                    if (dx1 != dx0) {
+                        if (lane) ro_ctl_select(&a->ed, (uint32_t)rtrk, rch, LANE_CTL[lane], t0, t1, add);
+                        else ro_select_rect(&a->ed, (uint32_t)rtrk, rch, t0, t1, 0, 127, add);
+                    }
                     cursor_tick = 0xFFFFFFFFUL;
                     draw(a);
+                } else if (d == DRAG_VLINE && lane) {
+                    /* the controller: events along the line every grid step (at least
+                     * a 64th), a click one event on the grid */
+                    uint32_t g = grid_ticks(a), step = g > a->ed.ppqn / 16 ? g : a->ed.ppqn / 16;
+                    uint32_t t0 = dx1 != dx0 ? (uint32_t)tx(dx0) : ro_snap((uint32_t)tx(dx0), g), t1 = dx1 != dx0 ? (uint32_t)tx(dx1) : t0;
+                    int n;
+                    app_ed_begin(a);
+                    n = ro_ctl_line(&a->ed, (uint32_t)rtrk, track_channel(a), LANE_CTL[lane], t0, dx1 != dx0 ? lane_val(dy0) : lane_val(dy1), t1, lane_val(dy1), step);
+                    changed |= commit(a, n < 0 ? "not enough memory" : LANES[lane]);
                 } else if (d == DRAG_VLINE) {
                     /* a click: the notes under the pointer (+-2 pixels) */
                     uint32_t t0 = (uint32_t)tx(dx1 != dx0 ? dx0 : (WORD)(dx0 - 2 < ax0 ? ax0 : dx0 - 2));
@@ -751,7 +831,7 @@ int pr_handle(App *a)
             dx1 = mx; dy1 = my;
             drag_xor(a);
             if (drag == DRAG_VLINE) {
-                snprintf(status, sizeof status, "velocity %d", lane_vel(my));
+                lane_status(my);
                 title(a);
             }
             break;

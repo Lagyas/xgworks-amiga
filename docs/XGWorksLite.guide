@@ -335,7 +335,7 @@ of a song are edited one by one here.
 
 @node Roll "Piano Roll"
 The notes of a track on a grid of time (bars along the top) and keys (the
-keyboard on the left); under them the velocities. The window can be sized;
+keyboard on the left); under them the velocities, or a controller. The window can be sized;
 the scrollers are in its borders. It shows the track selected in the Tracks
 window, else the first track with notes.
 
@@ -352,6 +352,17 @@ Tools (the first gadget):
           the notes starting under it get its velocities (a click: the
           notes under the pointer get that velocity; the title shows it)
   @{b}Erase@{ub}   click a note to delete it
+
+The lane under the notes (the last gadget, XGworks' control section):
+@{b}Vel@{ub} the velocities, or a controller of the track - @{b}PBend@{ub} (pitch bend,
+from the centre line), @{b}Mod@{ub} (1), @{b}Vol@{ub} (7), @{b}Pan@{ub} (10), @{b}Expr@{ub} (11),
+@{b}Sust@{ub} (64), @{b}Rev@{ub} (91), @{b}Cho@{ub} (93), a bar per event. With a controller:
+Select drags a time range to select its events (Del deletes them, left /
+right move them); Draw drags a straight line - the controller's events
+there are replaced by events along it, one every grid step (at least a
+64th; a click: one event on the grid), on the channel shown (Ch) or the
+track's; Erase drags or clicks to delete its events. The title shows the
+value under the pointer (pitch bend -8192 .. +8191).
 
   @{b}Grid@{ub}    1/4 ... 1/32, triplets, or off
   @{b}Ch@{ub}      all channels, or only notes of one (new notes get it)

@@ -208,6 +208,78 @@ int ro_copy_sel(EdSong *s, uint32_t trk, long dt)
     return n;
 }
 
+long ro_ctl_val(const EdEv *e, int ctl, int ch)
+{
+    if (ch >= 0 && (e->st & 0x0F) != ch) return -1;
+    if (ctl == RO_PB) return (e->st & 0xF0) == 0xE0 ? (long)(e->d1 & 127) | (long)(e->d2 & 127) << 7 : -1;
+    return (e->st & 0xF0) == 0xB0 && e->d1 == ctl ? (long)e->d2 : -1;
+}
+
+int ro_ctl_select(EdSong *s, uint32_t trk, int ch, int ctl, uint32_t t0, uint32_t t1, int add)
+{
+    uint32_t i;
+    int n = 0;
+    if (trk >= s->ntrk) return 0;
+    if (t0 > t1) { uint32_t t = t0; t0 = t1; t1 = t; }
+    for (i = 0; i < s->trk[trk].n; i++) {
+        EdEv *e = &s->trk[trk].ev[i];
+        if (ro_ctl_val(e, ctl, ch) >= 0 && e->tick >= t0 && e->tick < t1) e->sel = 1;
+        else if (!add) e->sel = 0;
+        n += e->sel;
+    }
+    return n;
+}
+
+int ro_ctl_erase(EdSong *s, uint32_t trk, int ch, int ctl, uint32_t t0, uint32_t t1)
+{
+    uint32_t i, o = 0;
+    int n = 0;
+    EdTrack *t;
+    if (trk >= s->ntrk) return 0;
+    if (t0 > t1) { uint32_t x = t0; t0 = t1; t1 = x; }
+    t = &s->trk[trk];
+    for (i = 0; i < t->n; i++) {
+        if (ro_ctl_val(&t->ev[i], ctl, ch) >= 0 && t->ev[i].tick >= t0 && t->ev[i].tick <= t1) { n++; continue; }
+        t->ev[o++] = t->ev[i];
+    }
+    t->n = o;
+    return n;
+}
+
+int ro_ctl_line(EdSong *s, uint32_t trk, int ch, int ctl, uint32_t t0, long v0, uint32_t t1, long v1, uint32_t step)
+{
+    long max = ctl == RO_PB ? 16383 : 127;
+    uint32_t t, i;
+    int n = 0;
+    if (trk >= s->ntrk || ch < 0 || ch > 15 || ctl < 0 || ctl > RO_PB) return 0;
+    if (t0 > t1) { uint32_t x = t0; long v = v0; t0 = t1; v0 = v1; t1 = x; v1 = v; }
+    if (!step) step = 1;
+    ro_ctl_erase(s, trk, ch, ctl, t0, t1);
+    for (i = 0; i < s->trk[trk].n; i++) s->trk[trk].ev[i].sel = 0;
+    for (t = t0;; t = t + step > t1 ? t1 : t + step) {
+        EdEv e;
+        long v, d = (long)(t1 - t0), w = (long)(t - t0);
+        /* scaled under 2^15 ticks so that 16383 * 2 * span fits in 32 bits */
+        while (d >= (1L << 15)) { d >>= 1; w >>= 1; }
+        if (!d) v = v1;
+        else {
+            long q = ((v1 > v0 ? v1 - v0 : v0 - v1) * w * 2 + d) / (2 * d);
+            v = v1 > v0 ? v0 + q : v0 - q;
+        }
+        if (v < 0) v = 0;
+        if (v > max) v = max;
+        memset(&e, 0, sizeof e);
+        e.tick = t;
+        if (ctl == RO_PB) { e.st = (uint8_t)(0xE0 | ch); e.d1 = (uint8_t)(v & 127); e.d2 = (uint8_t)(v >> 7); }
+        else { e.st = (uint8_t)(0xB0 | ch); e.d1 = (uint8_t)ctl; e.d2 = (uint8_t)v; }
+        e.sel = 1;
+        if (!ed_insert(s, trk, &e)) return -1;
+        n++;
+        if (t >= t1) break;
+    }
+    return n;
+}
+
 void ro_clip_free(RoClip *c)
 {
     free(c->ev);
