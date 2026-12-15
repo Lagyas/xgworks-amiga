@@ -107,6 +107,11 @@ XGWorksLite - the window
              variations, SFX, drum kits) and the XG part parameters (note
              shift, variation send, vibrato, cutoff, resonance, envelope,
              bend range); saved with the mixer's Save.
+  XG Editor (Track View Setup menu, Amiga+G): XGworks' XG Editor from
+             its own tables (copy XG4\XGEditor: xgeditor.ini, *.tbl): model,
+             System, Reverb / Chorus / Variation / Insertion (type and
+             parameters), Multi Part, Drum Setup, EQ; a change is sent at
+             once, Insert writes the changes into the song (track 1).
   Lyr.Edit...  the lyrics line by line: click a line, change it, Return.
   Staff...   the notation of a track (grand staff), to read; Q = Display
              Quantize, the shortest note shown (1/4 .. 1/32, 1/16 default).

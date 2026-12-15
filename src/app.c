@@ -174,6 +174,11 @@ void app_note(App *a, int ch, int key, int vel)
     send_now(a, m);
 }
 
+void app_sysex(App *a, const uint8_t *m)
+{
+    if (m[0] == 0xF0) send_now(a, m);
+}
+
 void app_xp(App *a, int ch, int p, int value)
 {
     uint8_t m[16];

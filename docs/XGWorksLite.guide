@@ -15,6 +15,7 @@
    @{" The mixer             " link Mixer}
    @{" Effects               " link Effects}
    @{" XGM part editor       " link XGM}
+   @{" XG Editor             " link XGEditor}
    @{" Lyrics and chords     " link Lyrics}
    @{" Track View (blocks)   " link TrackView}
    @{" Transport             " link Transport}
@@ -545,6 +546,36 @@ the job, @{b}Undo@{ub} takes it back.
                      per key, named after the drum ("CH 10 - Snare (38)")
 @endnode
 
+@node XGEditor "XG Editor"
+XGworks' XG Editor: Setup menu of the Track View - @{b}XG Editor...@{ub} (Amiga+G).
+It shows the XG parameters of a tone generator as XGworks' XGEditor.dll
+does, from XGworks' own tables: copy the folder @{b}XGEditor@{ub} of your
+XGworks V4.0 XG4 folder (xgeditor.ini and the .tbl files) into XG4 next to
+XGWorksLite. Nothing of them is built in.
+
+  @{b}Model@{ub}    the tone generator (xgeditor.ini's list; MU1000 by default):
+           its parameters, ranges and effect types
+  @{b}Page@{ub}     System (master tune, volume, transpose ...), Reverb, Chorus,
+           Variation, Insertion 1 / 2, Multi Part, Drum Setup, EQ - as
+           far as the model has them
+  @{b}< >@{ub}      the part (Multi Part) or the drum setup and its note (Drum Setup)
+  @{b}Type < >@{ub} the effect type of the effect pages (Reverb ... Insertion);
+           its parameters come first in the list (numbers as sent)
+  the list the page's parameters with their values (the song's: its XG
+           Parameter Changes, Bulk Dumps and the parts' setup messages
+           before their first note, else the table's defaults)
+  the slider  the chosen line's value: sent at once (XG Parameter Change)
+  @{b}XG On@{ub}    sends XG System On (the module's defaults)
+  @{b}Read@{ub}     the song's values again (changes not inserted are gone)
+  @{b}Insert@{ub}   writes the changes into the song: XG Parameter Changes in
+           track 1 at the start (after the XG System On), earlier ones for
+           the same parameters there replaced; one Undo step
+
+The values are shown as numbers, pan as L / C / R (0 = random), notes by
+name, master tune in cents and the EQ gains in dB; XGworks' own value
+texts of the effect parameters are not used.
+@endnode
+
 @node XG4 "Sound names (XG4)"
 The sound and drum names of the Track View, the Event List (program
 changes, drum notes), the XGM editor, the mixer and the Drum editor come
@@ -558,6 +589,7 @@ folder @{b}XG4@{ub} next to XGWorksLite:
       MU Sampling Kit, GM2 SFX Kit)
   inst.ini   the Drum editor's row order and the colours of the drums
   midi-file-editor.html   (when you have it) the GS names of the SC-8850
+  XGEditor   the folder (xgeditor.ini, the .tbl files) for the XG Editor
 
 Without ws.ini only Melody.ini, SFX.ini, SFX Kit.ini and Drum Kit.ini are
 read. Without any lists the GM names are used - for the drums the GM Level 2

@@ -108,6 +108,8 @@ int  app_undo(App *a);
 void app_track_mute(App *a);
 /* A note heard at once (on: velocity, 0 = off), e.g. while drawing notes. */
 void app_note(App *a, int ch, int key, int vel);
+/* A SysEx F0 ... F7 (at most 16 bytes) heard at once. */
+void app_sysex(App *a, const uint8_t *m);
 /* The output settings changed (MIDI Setup, Songs): reopen at the next message, save. */
 void app_output_changed(App *a);
 /* How lyrics are written: plain letters, ISO-8859-2 or Latin-1 (rebuilds them). */

@@ -43,6 +43,7 @@
 #include "transport.h"
 #include "lyrwin.h"
 #include "lyredwin.h"
+#include "xgedwin.h"
 #include <libraries/gadtools.h>
 
 extern struct Library *GadToolsBase;
@@ -88,7 +89,7 @@ static App *dm_app;
 
 /* the Track menu (the right mouse button), as the web / PC version's track menu */
 enum { M_ROLL = 1, M_LIST, M_STAFF, M_DRUMS, M_LYRICS, M_MIXER, M_XGM, M_DEMIXCH, M_DEMIXNOTE, M_TRANSPOSE, M_JOBS,
-       M_SETL, M_SETR, M_GOL, M_GOR, M_LOOP, M_MIDISETUP, M_MASTER, M_MARKERS, M_ADDMARK, M_PREVMARK, M_NEXTMARK, M_RECREPL, M_THRU };
+       M_SETL, M_SETR, M_GOL, M_GOR, M_LOOP, M_MIDISETUP, M_MASTER, M_MARKERS, M_ADDMARK, M_PREVMARK, M_NEXTMARK, M_RECREPL, M_THRU, M_XGED };
 static struct NewMenu nm[] = {
     {NM_TITLE, (STRPTR)"Track", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR)"Piano Roll", (STRPTR)"R", 0, 0, (APTR)M_ROLL},
@@ -117,6 +118,7 @@ static struct NewMenu nm[] = {
     {NM_ITEM, (STRPTR)"Next Marker", (STRPTR)".", 0, 0, (APTR)M_NEXTMARK},
     {NM_TITLE, (STRPTR)"Setup", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR)"MIDI Setup...", (STRPTR)"I", 0, 0, (APTR)M_MIDISETUP},
+    {NM_ITEM, (STRPTR)"XG Editor...", (STRPTR)"G", 0, 0, (APTR)M_XGED},
     {NM_ITEM, (STRPTR)"Record: Replace", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_RECREPL},
     {NM_ITEM, (STRPTR)"MIDI Thru", NULL, CHECKIT | MENUTOGGLE | CHECKED, 0, (APTR)M_THRU},
     {NM_END, NULL, NULL, 0, 0, NULL},
@@ -936,6 +938,7 @@ static int menu_pick(App *a, int id)
     case M_TRANSPOSE: jw_open_job(a, 0); break;
     case M_JOBS: jw_open(a); break;
     case M_MIDISETUP: ms_open(a); break;
+    case M_XGED: if (!xe_open(a)) info(a->info); break;
     case M_RECREPL: case M_THRU: {
         /* the menu's tick is the setting */
         struct MenuItem *it = vmenu ? ItemAddress(vmenu, menu_code) : NULL;
