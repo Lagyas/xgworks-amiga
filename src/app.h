@@ -51,6 +51,16 @@ typedef struct {
     int want_cmd;          /* a window asks the main loop for a command (APC_...) */
     int loop_on;           /* Transport: Loop from L to R */
     uint32_t loc_l, loc_r; /* the locators (ticks) */
+    /* recording (Transport Rec): Play then records MIDI In on the selected track */
+    int rec_arm;           /* Rec is on */
+    int rec_replace;       /* Replace (else overdub) */
+    int rec_thru;          /* MIDI Thru: what comes in is heard on the track's channel */
+    int recording;         /* the player records now */
+    int rec_trk, rec_ch;
+    uint32_t rec_from_us;
+    RecMsg *rec;           /* the take so far */
+    uint32_t nrec, caprec;
+    int rec_done;          /* a take was written: the windows show it */
 } App;
 
 extern const char *const app_reset_names[RESETS + 1];
@@ -66,6 +76,8 @@ int  app_load(App *a, int k);
 int  app_play(App *a, uint32_t from_us);
 void app_stop(App *a);
 int  app_playing(const App *a);
+/* While recording: take what the player queued (after its signal). */
+void app_rec_collect(App *a);
 /* After the player's signal: 1 = it ended at the song's end (go on). */
 int  app_poll(App *a);
 /* A file / a folder through the ASL requester (window: NULL or the window). */

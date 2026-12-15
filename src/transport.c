@@ -132,9 +132,9 @@ static void draw_button(App *a, int b, int pressed)
 {
     struct RastPort *rp = tw->RPort;
     WORD x = (WORD)(bx0 + b * (bw + 4)), y = by0, cx = (WORD)(x + bw / 2), cy = (WORD)(y + 14);
-    int on = (b == B_PLAY && app_playing(a)) || (b == B_STOP && !app_playing(a)) || (b == B_LOOP && a->loop_on);
-    int en = b != B_REC && b != B_CLICK;
-    UWORD face = on ? (b == B_PLAY ? pal(PAL_K_PERC, pen_sh) : pal(PAL_BLOCK, pen_sh)) : pal(PAL_LIGHT, pen_bg);
+    int on = (b == B_PLAY && app_playing(a)) || (b == B_STOP && !app_playing(a)) || (b == B_LOOP && a->loop_on) || (b == B_REC && a->rec_arm);
+    int en = b != B_CLICK;
+    UWORD face = on ? (b == B_PLAY ? pal(PAL_K_PERC, pen_sh) : b == B_REC ? pal(PAL_RED, pen_tx) : pal(PAL_BLOCK, pen_sh)) : pal(PAL_LIGHT, pen_bg);
     UWORD fg = !en ? pal(PAL_EDGE, pen_sh) : on ? pal(PAL_WHITE, pen_sh) : b == B_PLAY ? pal(PAL_K_PERC, pen_tx) : pal(PAL_BLACK, pen_tx);
     const char *l = BLABEL[b];
     SetDrMd(rp, JAM1);
@@ -145,7 +145,7 @@ static void draw_button(App *a, int b, int pressed)
     Move(rp, x, (WORD)(y + bh - 1)); Draw(rp, x, y); Draw(rp, (WORD)(x + bw - 1), y);
     SetAPen(rp, pressed ? pal(PAL_WHITE, pen_sh) : pal(PAL_EDGE, pen_tx));
     Draw(rp, (WORD)(x + bw - 1), (WORD)(y + bh - 1)); Draw(rp, x, (WORD)(y + bh - 1));
-    SetAPen(rp, b == B_REC && en ? pal(PAL_RED, fg) : fg);
+    SetAPen(rp, b == B_REC && en && !on ? pal(PAL_RED, fg) : fg);
     switch (b) {
     case B_TOP: RectFill(rp, (WORD)(cx - 8), (WORD)(cy - 7), (WORD)(cx - 6), (WORD)(cy + 7)); tri(rp, (WORD)(cx + 1), cy, 6, 7, -1); break;
     case B_BACK: tri(rp, (WORD)(cx - 4), cy, 5, 7, -1); tri(rp, (WORD)(cx + 6), cy, 5, 7, -1); break;
@@ -312,7 +312,13 @@ static void button(App *a, int b)
         a->loop_on = !a->loop_on;
         if (a->loop_on && a->loc_r <= a->loc_l) snprintf(a->info, sizeof a->info, "Loop: set R after L.");
         break;
-    case B_REC: snprintf(a->info, sizeof a->info, "Recording comes with a later version (MIDI input)."); break;
+    case B_REC:
+        /* XGworks' REC: Play then records MIDI In on the selected track */
+        if (app_playing(a)) { snprintf(a->info, sizeof a->info, "Stop first, then switch Rec."); break; }
+        a->rec_arm = !a->rec_arm;
+        snprintf(a->info, sizeof a->info, a->rec_arm ? "Rec on: Play records MIDI In on the selected track (%s)." : "Rec off.",
+                 a->rec_replace ? "replace" : "overdub");
+        break;
     case B_CLICK: snprintf(a->info, sizeof a->info, "The metronome comes with a later version."); break;
     }
     draw_all(a);

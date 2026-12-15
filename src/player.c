@@ -18,6 +18,7 @@ int pl_init(Player *p)
 {
     memset(p, 0, sizeof *p);
     p->tempo = 100;
+    p->thru_ch = -1;
     strcpy(p->device, "serial.device");
     owner = FindTask(NULL);
     sigbit = AllocSignal(-1);
@@ -113,13 +114,44 @@ static uint32_t to_song(const Anchor *a, uint32_t real)
     return a->song + (uint32_t)(((uint64_t)(real - a->real) * (uint32_t)a->pct) / 100);
 }
 
+/* MIDI In: what came in, timed, played through and queued for the window */
+static void take_in(Player *p, const Anchor *a, RecParse *rp)
+{
+    uint8_t b[96];
+    int n, k;
+    if (!p->record) return;
+    while ((n = mi_read(b, (int)sizeof b)) > 0) {
+        uint32_t us = to_song(a, mo_now_us());
+        for (k = 0; k < n; k++) {
+            RecMsg m;
+            if (!rec_byte(rp, b[k], &m)) continue;
+            m.us = us;
+            m.tick = 0;
+            if (p->thru_ch >= 0) {
+                uint8_t d[2];
+                d[0] = m.d1; d[1] = m.d2;
+                mo_msg((uint8_t)((m.st & 0xF0) | p->thru_ch), d, m.n - 1u);
+            }
+            if (p->in_w - p->in_r < 512) { p->in[p->in_w % 512] = m; p->in_w++; }
+            else p->in_lost++;
+        }
+        mo_flush();
+    }
+}
+
 static void play(Player *p)
 {
     const XgSong *s = p->song;
     uint32_t i = 0, last_tell = 0;
     int tr, ok = 1;
     Anchor a;
+    RecParse rp;
     if (!mo_open(p->device, p->unit, p->error, sizeof p->error)) {
+        mo_close();
+        return;
+    }
+    rec_reset(&rp);
+    if (p->record && !mi_open(p->error, sizeof p->error)) {
         mo_close();
         return;
     }
@@ -151,9 +183,18 @@ static void play(Player *p)
     a.pct = p->tempo;
     tr = p->transpose;
     p->pos_us = p->from_us;
-    while (i < s->nev && ok) {
-        uint32_t t = xg_tick_us(s, s->ev[i].tick), due, now;
+    while ((i < s->nev || p->record) && ok) {
+        uint32_t t, due, now;
         if (p->qr != p->qw) drain(p);
+        take_in(p, &a, &rp);
+        if (i >= s->nev) {
+            /* recording after the song's end: on until Stop */
+            ok = mo_wait_until(mo_now_us() + 100000);
+            p->pos_us = to_song(&a, mo_now_us());
+            tell();
+            continue;
+        }
+        t = xg_tick_us(s, s->ev[i].tick);
         if (p->tempo != a.pct) {
             now = mo_now_us();
             a.song = to_song(&a, now);
@@ -174,7 +215,7 @@ static void play(Player *p)
             continue;
         }
         if (!(ok = mo_wait_until(due))) break;
-        if (ok == 2) continue;  /* the window has something to send: then on */
+        if (ok == 2 || ok == 3) continue;  /* something to send, or MIDI In: then on */
         while (i < s->nev && xg_tick_us(s, s->ev[i].tick) <= t) send(p, s, &s->ev[i++], tr);
         mo_flush();
         p->pos_us = t;

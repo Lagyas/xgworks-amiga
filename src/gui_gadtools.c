@@ -415,6 +415,14 @@ int gui_gadtools(App *a)
             if (app_poll(a) && a->autonext && a->cur + 1 < a->count) start(a, a->cur + 1, 0);
             else show(a);
         }
+        if (a->rec_done) {
+            /* a take was written into the song */
+            a->rec_done = 0;
+            mixgt_refresh(a);
+            eds_refresh(a);
+            if (a->cur >= 0) set(G_POS, GTSL_Max, a->len_us / 1000000 + 1);
+            show(a);
+        }
         while (running && win && (m = GT_GetIMsg(win->UserPort))) {
             ULONG cls = m->Class, secs = m->Seconds, mics = m->Micros;
             UWORD code = m->Code;

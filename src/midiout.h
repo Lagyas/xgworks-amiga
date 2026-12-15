@@ -20,7 +20,14 @@ void mo_flush(void);
 void mo_clock_start(void);
 uint32_t mo_now_us(void);
 /* Wait until `us` after the clock start; 0 = Ctrl+C (stop) arrived,
- * 2 = Ctrl+D (something to send now) arrived, 1 = the time came. */
+ * 2 = Ctrl+D (something to send now) arrived, 3 = MIDI In bytes came,
+ * 1 = the time came. */
 int  mo_wait_until(uint32_t us);
+
+/* MIDI In, after mo_open by the same task: the serial device's input, or
+ * the CAMD link in.<unit>; 0 = failed (the message says why). */
+int  mi_open(char *msg, int msglen);
+/* The bytes that came in (at most max; 0 = none). Closed by mo_close. */
+int  mi_read(uint8_t *b, int max);
 
 #endif

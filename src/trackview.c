@@ -79,7 +79,7 @@ static App *dm_app;
 
 /* the Track menu (the right mouse button), as the web / PC version's track menu */
 enum { M_ROLL = 1, M_LIST, M_STAFF, M_DRUMS, M_LYRICS, M_MIXER, M_XGM, M_DEMIXCH, M_DEMIXNOTE, M_TRANSPOSE, M_JOBS,
-       M_SETL, M_SETR, M_GOL, M_GOR, M_LOOP, M_MIDISETUP, M_MASTER, M_MARKERS, M_ADDMARK, M_PREVMARK, M_NEXTMARK };
+       M_SETL, M_SETR, M_GOL, M_GOR, M_LOOP, M_MIDISETUP, M_MASTER, M_MARKERS, M_ADDMARK, M_PREVMARK, M_NEXTMARK, M_RECREPL, M_THRU };
 static struct NewMenu nm[] = {
     {NM_TITLE, (STRPTR)"Track", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR)"Piano Roll", (STRPTR)"R", 0, 0, (APTR)M_ROLL},
@@ -108,6 +108,8 @@ static struct NewMenu nm[] = {
     {NM_ITEM, (STRPTR)"Next Marker", (STRPTR)".", 0, 0, (APTR)M_NEXTMARK},
     {NM_TITLE, (STRPTR)"Setup", NULL, 0, 0, NULL},
     {NM_ITEM, (STRPTR)"MIDI Setup...", (STRPTR)"I", 0, 0, (APTR)M_MIDISETUP},
+    {NM_ITEM, (STRPTR)"Record: Replace", NULL, CHECKIT | MENUTOGGLE, 0, (APTR)M_RECREPL},
+    {NM_ITEM, (STRPTR)"MIDI Thru", NULL, CHECKIT | MENUTOGGLE | CHECKED, 0, (APTR)M_THRU},
     {NM_END, NULL, NULL, 0, 0, NULL},
 };
 
@@ -887,6 +889,8 @@ static int demix_handle(App *a)
 }
 
 /* a pick of the Track menu */
+static UWORD menu_code;   /* the menu number of the item picked */
+
 static int menu_pick(App *a, int id)
 {
     if (vtrk >= 0) edw_select_track(a, vtrk);
@@ -907,6 +911,14 @@ static int menu_pick(App *a, int id)
     case M_TRANSPOSE: jw_open_job(a, 0); break;
     case M_JOBS: jw_open(a); break;
     case M_MIDISETUP: ms_open(a); break;
+    case M_RECREPL: case M_THRU: {
+        /* the menu's tick is the setting */
+        struct MenuItem *it = vmenu ? ItemAddress(vmenu, menu_code) : NULL;
+        int on = it && (it->Flags & CHECKED);
+        if (id == M_RECREPL) a->rec_replace = on; else a->rec_thru = on;
+        info(id == M_RECREPL ? (on ? "Recording replaces what is there." : "Recording is overdubbed.") : (on ? "MIDI Thru on." : "MIDI Thru off."));
+        break;
+    }
     case M_MASTER: case M_MARKERS:
         if (!edw_master_open(a, id == M_MARKERS)) info("Load a song first: Open or Songs.");
         break;
@@ -982,6 +994,7 @@ int tv_handle(App *a)
             while (c != MENUNULL && vmenu) {
                 struct MenuItem *it = ItemAddress(vmenu, c);
                 if (!it) break;
+                menu_code = c;
                 changed |= menu_pick(a, (int)(LONG)GTMENUITEM_USERDATA(it));
                 c = it->NextSelect;
             }

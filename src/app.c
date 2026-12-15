@@ -15,6 +15,8 @@
 #include "midiout.h"
 #include "xws.h"
 #include "voices.h"
+#include "edwin.h"
+#include "rec.h"
 
 struct Library *AslBase;
 
@@ -97,6 +99,7 @@ int app_init(App *a, const char *folder)
     memset(a, 0, sizeof *a);
     a->cur = -1;
     a->locate_us = -1;
+    a->rec_thru = 1;
     a->std_user = -1;
     a->autonext = 1;
     a->kfont = 24;
@@ -272,6 +275,8 @@ void app_free(App *a)
 {
     unload(a);
     pl_free(&a->pl);
+    free(a->rec);
+    a->rec = NULL;
     out_close(a);
     free_names(a);
     if (AslBase) CloseLibrary(AslBase);
@@ -374,16 +379,78 @@ int app_play(App *a, uint32_t from_us)
     }
     strcpy(p->device, a->output == 1 ? "camd" : a->serdev);
     p->unit = a->unit;
+    p->record = 0;
+    p->thru_ch = -1;
+    if (a->rec_arm && a->ed.ntrk) {
+        /* record on the selected track (else the first after the master track) */
+        int t = edw_selected_track();
+        if (t < 0 || (uint32_t)t >= a->ed.ntrk) t = a->ed.ntrk > 1 ? 1 : 0;
+        a->rec_trk = t;
+        a->rec_ch = ed_channel(&a->ed, (uint32_t)t);
+        if (a->rec_ch < 0) a->rec_ch = 0;
+        a->rec_from_us = from_us;
+        a->nrec = 0;
+        p->in_w = p->in_r = p->in_lost = 0;
+        p->record = 1;
+        p->thru_ch = a->rec_thru ? a->rec_ch : -1;
+        a->recording = 1;
+        snprintf(a->info, sizeof a->info, "Recording on track %d, channel %d (%s)...", t + 1, a->rec_ch + 1, a->rec_replace ? "replace" : "overdub");
+    }
     if (!pl_start(p)) {
         snprintf(a->info, sizeof a->info, "%s", p->error);
+        a->recording = 0;
         return 0;
     }
     return 1;
 }
 
+void app_rec_collect(App *a)
+{
+    Player *p = &a->pl;
+    if (!a->recording) return;
+    while (p->in_r != p->in_w) {
+        if (a->nrec == a->caprec) {
+            uint32_t cap = a->caprec ? a->caprec * 2 : 1024;
+            RecMsg *n = (RecMsg *)realloc(a->rec, cap * sizeof(RecMsg));
+            if (!n) { p->in_r = p->in_w; return; }
+            a->rec = n;
+            a->caprec = cap;
+        }
+        a->rec[a->nrec++] = p->in[p->in_r % 512];
+        p->in_r++;
+    }
+}
+
+/* After Stop: the take into the track, one Undo step. */
+static void rec_finish(App *a)
+{
+    uint32_t i, t0, t1, end_us = a->pl.pos_us;
+    int n;
+    app_rec_collect(a);
+    a->recording = 0;
+    a->pl.record = 0;
+    if (a->pl.error[0]) return;
+    if (!a->nrec) { snprintf(a->info, sizeof a->info, "Nothing came in at MIDI In: nothing recorded."); return; }
+    if ((uint32_t)a->rec_trk >= a->ed.ntrk) return;
+    for (i = 0; i < a->nrec; i++) {
+        a->rec[i].tick = xg_us_tick(&a->song, a->rec[i].us);
+        if (a->rec[i].us > end_us) end_us = a->rec[i].us;
+    }
+    t0 = xg_us_tick(&a->song, a->rec_from_us);
+    t1 = xg_us_tick(&a->song, end_us) + 1;
+    app_ed_begin(a);
+    n = rec_apply(&a->ed, (uint32_t)a->rec_trk, a->rec, a->nrec, a->rec_ch, a->rec_replace, t0, t1);
+    a->nrec = 0;
+    if (n < 0) { snprintf(a->info, sizeof a->info, "Not enough memory for the take."); return; }
+    app_ed_commit(a);
+    a->rec_done = 1;
+    snprintf(a->info, sizeof a->info, "Recorded %d notes on track %d%s.", n, a->rec_trk + 1, a->pl.in_lost ? " (some messages were lost)" : "");
+}
+
 void app_stop(App *a)
 {
     pl_stop(&a->pl);
+    if (a->recording) rec_finish(a);
 }
 
 int app_playing(const App *a)
@@ -393,7 +460,9 @@ int app_playing(const App *a)
 
 int app_poll(App *a)
 {
+    app_rec_collect(a);
     if (a->pl.running) return 0;
+    if (a->recording) rec_finish(a);
     if (a->pl.error[0]) {
         snprintf(a->info, sizeof a->info, "%s", a->pl.error);
         a->pl.error[0] = 0;

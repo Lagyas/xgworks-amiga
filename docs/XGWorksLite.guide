@@ -127,7 +127,22 @@ As the PC / web version's Transport (XGworks' Control Panel):
   @{b}Loop@{ub}          plays from L to R again and again
   @{b}L / R@{ub}         the locators: the bar (Return), @{b}Set@{ub} = the position now,
                 @{b}Go@{ub} = to the locator
-  @{b}Rec / Click@{ub}   recording and the metronome come with a later version
+  @{b}Rec@{ub}           recording on / off (red when on): then @{b}Play@{ub} records
+  @{b}Click@{ub}         the metronome comes with a later version
+
+Recording (XGworks' realtime recording): select the track in the Track
+View, switch @{b}Rec@{ub} on and press @{b}Play@{ub}. What comes in at MIDI In (the
+serial MIDI interface's input, or the CAMD link in.<unit> - the same
+interface as the output) is recorded on the track's channel while the song
+plays, also after its end; @{b}Stop@{ub} writes the take into the track, one
+@{b}Undo@{ub} step. Notes get their length from note-on to note-off (a key still
+held at Stop ends there); controllers, programs, pressure and pitch bend
+are recorded too, SysEx not. With @{b}MIDI Thru@{ub} on (Setup menu of the
+Track View, the default) what you play is heard at once on the track's
+channel. @{b}Record: Replace@{ub} (Setup menu): the track's notes and channel
+messages from where Play started to Stop are deleted first; else the take
+is added (overdub). There is no count-in and no metronome yet: start a bar
+or two before.
 @endnode
 
 @node Mixer "The mixer"
@@ -548,7 +563,9 @@ toolbar (next to Songs), or the menu Setup - MIDI Setup... (Amiga+I).
                  an extra serial card) and its @{b}Unit@{ub}
   @{b}CAMD link@{ub}      the CAMD cluster to send to (default out.0; the
                  names your CAMD driver shows, e.g. out.1)
-  @{b}MIDI In@{ub}        comes with recording (a later version)
+  @{b}MIDI In@{ub}        the same interface's input (serial.device), or the
+                 CAMD link in.<unit>; read while recording (see
+                 @{"Transport" link Transport})
   @{b}Test note@{ub}      plays C4 on channel 1: is something heard?
   @{b}WinUAE / 88emu@{ub} serial.device, unit 0 - for WinUAE's MIDI Out
   @{b}Default@{ub}        the same, the start values

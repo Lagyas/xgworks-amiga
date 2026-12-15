@@ -392,6 +392,14 @@ int gui_mui(App *a)
                 if (app_poll(a) && a->autonext && a->cur + 1 < a->count) start(a, a->cur + 1, 0);
                 else show(a);
             }
+            if (a->rec_done) {
+                /* a take was written into the song */
+                a->rec_done = 0;
+                mixmui_refresh(a);
+                eds_refresh(a);
+                if (a->cur >= 0) SetAttrs(spos, MUIA_NoNotify, TRUE, MUIA_Numeric_Max, a->len_us / 1000000 + 1, TAG_DONE);
+                show(a);
+            }
             sigs &= ~(pl_signal() | SIGBREAKF_CTRL_C);
             if (kw_is_open() || (sigs & kw_signal())) sigs &= ~kw_signal();
             sigs &= ~eds_signal();

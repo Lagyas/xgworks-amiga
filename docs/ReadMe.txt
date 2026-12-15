@@ -22,8 +22,13 @@ XGWorksLite - the window
   output - serial.device or CAMD -, the serial device and its unit (e.g.
   duart.device 1), the CAMD link (out.0 ...), Test note (C4, channel 1),
   WinUAE / 88emu (serial.device 0 for WinUAE's MIDI Out, see
-  WinUAE-88emu.txt), Default. Taken at once and saved. MIDI In comes with
-  recording.
+  WinUAE-88emu.txt), Default. Taken at once and saved.
+
+  Recording: select a track in the Track View, Rec on in the Transport,
+  Play: MIDI In (the same interface's input, or CAMD in.<unit>) is
+  recorded on the track's channel until Stop (also after the song's end),
+  one Undo step. Setup menu: Record: Replace (else overdub), MIDI Thru
+  (what you play is heard; on). No count-in or metronome yet.
 
   Songs (toolbar): the songs of a folder in a list (default: the last folder, else the
   Songs folder next to the program). Double click or Play plays, Stop stops,

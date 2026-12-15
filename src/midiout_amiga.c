@@ -31,6 +31,18 @@ static UBYTE buf[512];
 static ULONG used;
 
 static char camd_link[32];
+static int is_camd;
+static long out_unit;
+
+/* MIDI In: a second request on the serial device (one byte read at a
+ * time, the rest asked for with SDCMD_QUERY), or a CAMD receiver node */
+static struct MsgPort *in_port;
+static struct IOExtSer *in_ser;
+static int in_pending;
+static UBYTE in_byte;
+static struct MidiNode *in_node;
+static struct MidiLink *in_link;
+static BYTE in_sig = -1;
 
 void mo_set_camd_link(const char *link)
 {
@@ -82,7 +94,9 @@ int mo_open(const char *device, long unit, char *msg, int msglen)
     }
     tim_open = 1;
     TimerBase = tim->tr_node.io_Device;
-    if (!strcmp(device, "camd") || !strcmp(device, "CAMD")) return open_camd(unit, msg, msglen);
+    out_unit = unit;
+    is_camd = !strcmp(device, "camd") || !strcmp(device, "CAMD");
+    if (is_camd) return open_camd(unit, msg, msglen);
     if (!(ser = (struct IOExtSer *)CreateIORequest(ser_port, sizeof(struct IOExtSer)))) {
         snprintf(msg, msglen, "no memory");
         return 0;
@@ -151,8 +165,105 @@ void mo_msg(uint8_t status, const uint8_t *data, uint32_t n)
     put(data, n);
 }
 
+static void in_read_one(void)
+{
+    in_ser->IOSer.io_Command = CMD_READ;
+    in_ser->IOSer.io_Data = &in_byte;
+    in_ser->IOSer.io_Length = 1;
+    SendIO((struct IORequest *)in_ser);
+    in_pending = 1;
+}
+
+int mi_open(char *msg, int msglen)
+{
+    if (is_camd) {
+        static char loc[40];
+        struct TagItem t1[5], t2[3];
+        if (!CamdBase) { snprintf(msg, msglen, "camd.library is not open"); return 0; }
+        if ((in_sig = AllocSignal(-1)) < 0) { snprintf(msg, msglen, "no signal for MIDI In"); return 0; }
+        t1[0].ti_Tag = MIDI_Name; t1[0].ti_Data = (ULONG)"XGWorks Lite in";
+        t1[1].ti_Tag = MIDI_RecvSignal; t1[1].ti_Data = (ULONG)in_sig;
+        t1[2].ti_Tag = MIDI_MsgQueue; t1[2].ti_Data = 512;
+        t1[3].ti_Tag = MIDI_SysExSize; t1[3].ti_Data = 0;
+        t1[4].ti_Tag = TAG_DONE;
+        if (!(in_node = CreateMidiA(t1))) { snprintf(msg, msglen, "CAMD: no MIDI In node"); return 0; }
+        snprintf(loc, sizeof loc, "in.%ld", out_unit);
+        t2[0].ti_Tag = MLINK_Location; t2[0].ti_Data = (ULONG)loc;
+        t2[1].ti_Tag = MLINK_Comment; t2[1].ti_Data = (ULONG)"XGWorks Lite in";
+        t2[2].ti_Tag = TAG_DONE;
+        if (!(in_link = AddMidiLinkA(in_node, MLTYPE_Receiver, t2))) { snprintf(msg, msglen, "CAMD: %s cannot be linked", loc); return 0; }
+        return 1;
+    }
+    if (!ser_open) { snprintf(msg, msglen, "the serial device is not open"); return 0; }
+    if (!(in_port = CreateMsgPort()) || !(in_ser = (struct IOExtSer *)CreateIORequest(in_port, sizeof(struct IOExtSer)))) {
+        snprintf(msg, msglen, "no memory");
+        return 0;
+    }
+    /* the same unit: a copy of the open request with its own reply port */
+    *in_ser = *ser;
+    in_ser->IOSer.io_Message.mn_ReplyPort = in_port;
+    in_read_one();
+    return 1;
+}
+
+static unsigned long in_mask(void)
+{
+    if (in_node && in_sig >= 0) return 1UL << in_sig;
+    if (in_port) return 1UL << in_port->mp_SigBit;
+    return 0;
+}
+
+int mi_read(uint8_t *b, int max)
+{
+    int n = 0;
+    if (in_node) {
+        MidiMsg mm;
+        while (n + 3 <= max && GetMidi(in_node, &mm)) {
+            UBYTE st = mm.mm_Status, k = st & 0xF0;
+            if (st < 0x80 || st >= 0xF0) continue;
+            b[n++] = st;
+            b[n++] = mm.mm_Data1;
+            if (k != 0xC0 && k != 0xD0) b[n++] = mm.mm_Data2;
+        }
+        return n;
+    }
+    if (!in_ser || !in_pending || !CheckIO((struct IORequest *)in_ser)) return 0;
+    WaitIO((struct IORequest *)in_ser);
+    in_pending = 0;
+    if (!in_ser->IOSer.io_Error && in_ser->IOSer.io_Actual == 1 && max > 0) b[n++] = in_byte;
+    /* what else is waiting */
+    in_ser->IOSer.io_Command = SDCMD_QUERY;
+    if (!DoIO((struct IORequest *)in_ser) && in_ser->IOSer.io_Actual && n < max) {
+        ULONG k = in_ser->IOSer.io_Actual < (ULONG)(max - n) ? in_ser->IOSer.io_Actual : (ULONG)(max - n);
+        in_ser->IOSer.io_Command = CMD_READ;
+        in_ser->IOSer.io_Data = b + n;
+        in_ser->IOSer.io_Length = k;
+        if (!DoIO((struct IORequest *)in_ser)) n += (int)in_ser->IOSer.io_Actual;
+    }
+    in_read_one();
+    return n;
+}
+
+static void in_close(void)
+{
+    if (in_ser) {
+        if (in_pending) {
+            if (!CheckIO((struct IORequest *)in_ser)) AbortIO((struct IORequest *)in_ser);
+            WaitIO((struct IORequest *)in_ser);
+        }
+        DeleteIORequest((struct IORequest *)in_ser);
+    }
+    if (in_port) DeleteMsgPort(in_port);
+    if (in_link) RemoveMidiLink(in_link);
+    if (in_node) DeleteMidi(in_node);
+    if (in_sig >= 0) FreeSignal(in_sig);
+    in_ser = NULL; in_port = NULL; in_pending = 0;
+    in_link = NULL; in_node = NULL; in_sig = -1;
+}
+
 void mo_close(void)
 {
+    in_close();
     if (ser_open) {
         mo_flush();
         CloseDevice((struct IORequest *)ser);
@@ -200,11 +311,11 @@ int mo_wait_until(uint32_t us)
     tim->tr_node.io_Command = TR_ADDREQUEST;
     tim->tr_time = target;
     SendIO((struct IORequest *)tim);
-    sigs = Wait((1UL << tim_port->mp_SigBit) | SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_D);
-    if (sigs & (SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_D)) {
+    sigs = Wait((1UL << tim_port->mp_SigBit) | SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_D | in_mask());
+    if (sigs & (SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_D | in_mask())) {
         if (!CheckIO((struct IORequest *)tim)) AbortIO((struct IORequest *)tim);
         WaitIO((struct IORequest *)tim);
-        return (sigs & SIGBREAKF_CTRL_C) ? 0 : 2;
+        return (sigs & SIGBREAKF_CTRL_C) ? 0 : (sigs & SIGBREAKF_CTRL_D) ? 2 : 3;
     }
     WaitIO((struct IORequest *)tim);
     return 1;

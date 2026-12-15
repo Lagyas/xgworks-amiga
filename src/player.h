@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "smf.h"
 #include "mixer.h"
+#include "rec.h"
 
 typedef struct {
     /* set before pl_start */
@@ -16,6 +17,10 @@ typedef struct {
     uint32_t rlen;
     char device[40];           /* "serial.device", "camd", … */
     long unit;
+    /* recording: MIDI In is read while playing (and after the song's end
+     * until Stop); thru_ch >= 0: what comes in is played on that channel */
+    int record;
+    int thru_ch;
     /* may change while playing */
     const Mixer *mixer;        /* NULL = the song as it is */
     volatile uint8_t tmute[64];/* tracks not heard (their notes are left out) */
@@ -30,6 +35,10 @@ typedef struct {
     uint8_t q[64][16];
     uint8_t qn[64];
     volatile uint32_t qw, qr;
+    /* the messages that came in, with their song time (read by the window) */
+    RecMsg in[512];
+    volatile uint32_t in_w, in_r;
+    volatile uint32_t in_lost;    /* not taken: the queue was full */
 } Player;
 
 /* The signal the player sends to the calling task (allocated by pl_init). */
