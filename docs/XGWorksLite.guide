@@ -349,6 +349,21 @@ the line and press Return (or @{b}Apply@{ub}) to replace the event, Shift+Return
 event; Cursor up / down (with Shift: a page) moves. @{b}L@{ub} (or Ctrl+L) moves the
 song position to the selected event (XGworks' Move Location).
 
+Selecting several events (XGworks' List window): @{b}Shift-click@{ub} puts a line
+into the selection or takes it out (marked * on white); a plain click
+clears the selection.
+
+  @{b}Alt+F1@{ub}   Select Same Event: the events of the cursor line's kind and
+           value (the same key, controller number or meta type)
+  @{b}Alt+F2@{ub}   Select Similar Event: the same, notes in every octave
+  @{b}Alt+F3@{ub}   Invert Selection
+  @{b}Ctrl+A@{ub}   all the lines shown (Amiga+A too)
+  @{b}Ctrl+C / Ctrl+X@{ub}  copy / cut the selected lines (none selected: the
+           cursor line); @{b}Ctrl+V@{ub} pastes them at the cursor line's time
+           (also into another track's list); Amiga+C / X / V too
+  @{b}Del@{ub}      deletes the selected lines (none: the cursor line)
+Only the lines the filter shows are selected, copied and deleted.
+
 @{b}Mon@{ub} is the note monitor (XGworks' Mono monitor and Setup > Cursor Monitor):
 a note the cursor line reaches sounds for its length (at most 2 seconds).
 @{b}Mon after@{ub} (the default) plays the line the cursor reaches; with

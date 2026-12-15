@@ -76,6 +76,9 @@ XGWorksLite - the window
              Mon after / before / off: the note at the cursor line sounds
              (before: the Down key plays the line it leaves); L moves the
              song position to the line's event. Key signatures: KeySig Eb.
+             Shift-click selects lines; Alt+F1 / F2 / F3 Select Same /
+             Similar Event, Invert; Ctrl+A all; Ctrl+C / X / V copy, cut,
+             paste at the cursor line; Del deletes the selection.
   Master     (Track View menu) Master Track: tempo, time / key signatures
              and markers of the first track as an Event List; Marker List,
              Add Marker at the position, Previous / Next Marker; the

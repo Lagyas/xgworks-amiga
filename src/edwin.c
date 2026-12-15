@@ -21,6 +21,7 @@
 #include "screen.h"
 #include "voices.h"
 #include "mixer.h"
+#include "evsel.h"
 
 extern struct Library *GadToolsBase;
 
@@ -52,6 +53,7 @@ static int erows;
 static WORD ex0, ey0, ewid;
 static char eline[220], einfo[120];
 static ULONG eclick_s, eclick_m;
+static EsClip eclip;           /* the Event List's clipboard (kept while the program runs) */
 
 /* Note monitor (XGworks' List window: Mono monitor; Setup > Cursor Monitor):
  * a note event the cursor line reaches sounds for its length (at most 2 s,
@@ -296,12 +298,12 @@ static void ev_draw(App *a)
     long i;
     uint32_t n = enum_ev(a);
     struct DrawInfo *dri;
-    UWORD tx = 1, bg = 0, fill = 3, ftx = 2;
+    UWORD tx = 1, bg = 0, fill = 3, ftx = 2, shine = 2;
     if (!ew) return;
     rp = ew->RPort;
     if ((dri = GetScreenDrawInfo(ew->WScreen))) {
         tx = dri->dri_Pens[TEXTPEN]; bg = dri->dri_Pens[BACKGROUNDPEN];
-        fill = dri->dri_Pens[FILLPEN]; ftx = dri->dri_Pens[FILLTEXTPEN];
+        fill = dri->dri_Pens[FILLPEN]; ftx = dri->dri_Pens[FILLTEXTPEN]; shine = dri->dri_Pens[SHINEPEN];
         FreeScreenDrawInfo(ew->WScreen, dri);
     }
     if (mono) SetFont(rp, mono);
@@ -311,9 +313,10 @@ static void ev_draw(App *a)
         long k = etop + i;
         char line[220];
         WORD y = (WORD)(ey0 + i * rp->TxHeight);
-        int len;
+        int len, marked = 0;
         line[0] = 0;
         if (k < (long)n) {
+            marked = a->ed.trk[etrk].ev[emap[k]].sel;
             const EdEv *e = &a->ed.trk[etrk].ev[emap[k]];
             /* the banks / programs before it (from the track's start) */
             while (fed < emap[k]) bank_feed(&bank, &a->ed.trk[etrk].ev[fed++]);
@@ -326,8 +329,10 @@ static void ev_draw(App *a)
             while (len < cols && len < (int)sizeof line - 1) line[len++] = ' ';
             if (len > cols) len = cols;
         }
+        /* the cursor line in the fill colour, the selected ones on white */
         SetAPen(rp, k == esel ? ftx : tx);
-        SetBPen(rp, k == esel ? fill : bg);
+        SetBPen(rp, k == esel ? fill : marked ? shine : bg);
+        if (marked && len > 0) line[0] = '*';
         Move(rp, ex0, (WORD)(y + rp->TxBaseline));
         Text(rp, (CONST_STRPTR)line, (ULONG)len);
     }
@@ -406,7 +411,7 @@ static int ev_open(App *a, int trk)
         ng.ng_LeftEdge = x0 + 400; ng.ng_Width = 108; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_MON;
         g = eg[E_MON] = CreateGadget(CYCLE_KIND, g, &ng, GTCY_Labels, (ULONG)MONS, GTCY_Active, emon, TAG_DONE);
         ng.ng_LeftEdge = x0 + 512; ng.ng_Width = w - 512; ng.ng_GadgetText = NULL; ng.ng_GadgetID = E_INFO;
-        g = eg[E_INFO] = CreateGadget(TEXT_KIND, g, &ng, GTTX_Text, (ULONG)"Enter apply, Del delete, L go", GTTX_Border, TRUE, TAG_DONE);
+        g = eg[E_INFO] = CreateGadget(TEXT_KIND, g, &ng, GTTX_Text, (ULONG)"Shift-click selects, Alt+F1-F3", GTTX_Border, TRUE, TAG_DONE);
     }
     y += fh + 8;
     if (!g) { FreeGadgets(egl); egl = NULL; FreeVisualInfo(evi); UnlockPubScreen(NULL, scr); return 0; }
@@ -521,16 +526,76 @@ static int ev_apply(App *a, int insert)
     return 1;
 }
 
+/* the selected lines shown (none: the cursor line) deleted */
 static int ev_delete(App *a)
 {
-    if (esel < 0 || esel >= (long)enum_ev(a)) return 0;
+    uint32_t n = enum_ev(a);
+    long r;
+    int k = es_count(&a->ed, (uint32_t)etrk, emap, n);
+    char m[60];
+    if (!k && (esel < 0 || esel >= (long)n)) return 0;
     app_ed_begin(a);
-    ed_delete(&a->ed, (uint32_t)etrk, emap[esel]);
+    if (!k) ed_delete(&a->ed, (uint32_t)etrk, emap[esel]);
+    else
+        for (r = (long)n - 1; r >= 0; r--)
+            if (a->ed.trk[etrk].ev[emap[r]].sel) ed_delete(&a->ed, (uint32_t)etrk, emap[r]);
     app_ed_commit(a);
-    ev_info("Deleted.");
+    snprintf(m, sizeof m, "Deleted %d.", k ? k : 1);
+    ev_info(m);
     ev_select(a, esel, 1);
     ev_title(a);
     return 1;
+}
+
+static void ev_select_none(App *a)
+{
+    uint32_t i;
+    for (i = 0; i < a->ed.trk[etrk].n; i++) a->ed.trk[etrk].ev[i].sel = 0;
+}
+
+/* Select Same / Similar (Alt+F1 / F2), Invert (Alt+F3), All (Ctrl+A) */
+static void ev_sel_cmd(App *a, int what)
+{
+    uint32_t n = enum_ev(a);
+    int k = 0;
+    char m[60];
+    if (!n) return;
+    if (what == 3) { uint32_t r; for (r = 0; r < n; r++) a->ed.trk[etrk].ev[emap[r]].sel = 1; k = (int)n; }
+    else if (what == 2) k = es_invert(&a->ed, (uint32_t)etrk, emap, n);
+    else if (esel >= 0 && esel < (long)n) k = es_same(&a->ed, (uint32_t)etrk, emap, n, emap[esel], what == 1);
+    snprintf(m, sizeof m, "%d selected.", k);
+    ev_info(m);
+    ev_draw(a);
+}
+
+/* Cut / Copy / Paste (Ctrl or Amiga + X / C / V): the selected lines (none:
+ * the cursor line); Paste puts them at the cursor line's time */
+static int ev_clip(App *a, int k)
+{
+    uint32_t n = enum_ev(a);
+    char m[60];
+    if (k == 'c' || k == 'x') {
+        int c = es_copy(&a->ed, (uint32_t)etrk, emap, n, esel, &eclip);
+        if (!c) { ev_info("Nothing to copy."); return 0; }
+        if (k == 'x') return ev_delete(a);
+        snprintf(m, sizeof m, "Copied %d.", c);
+        ev_info(m);
+        return 0;
+    }
+    if (k == 'v') {
+        uint32_t at = esel >= 0 && esel < (long)n ? a->ed.trk[etrk].ev[emap[esel]].tick : 0;
+        int c;
+        if (!eclip.n) { ev_info("The clipboard is empty."); return 0; }
+        app_ed_begin(a);
+        c = es_paste(&a->ed, (uint32_t)etrk, &eclip, at);
+        app_ed_commit(a);
+        snprintf(m, sizeof m, c < 0 ? "Not enough memory." : "Pasted %d at the cursor line.", c);
+        ev_info(m);
+        ev_title(a);
+        ev_draw(a);
+        return 1;
+    }
+    return 0;
 }
 
 int edw_handle(App *a)
@@ -640,7 +705,14 @@ int edw_handle(App *a)
                 long k = etop + (my - ey0) / ew->RPort->TxHeight;
                 int dbl = k == esel && DoubleClick(eclick_s, eclick_m, s, mi);
                 eclick_s = s; eclick_m = mi;
-                if (k < (long)enum_ev(a)) { long from = esel; ev_select(a, k, 1); mon_move(a, from, esel, 0); }
+                if (k < (long)enum_ev(a)) {
+                    long from = esel;
+                    /* Shift: the line into / out of the selection; else the selection goes */
+                    if (qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) a->ed.trk[etrk].ev[emap[k]].sel = (uint8_t)!a->ed.trk[etrk].ev[emap[k]].sel;
+                    else ev_select_none(a);
+                    ev_select(a, k, 1);
+                    mon_move(a, from, esel, 0);
+                }
                 if (dbl) ActivateGadget(eg[E_EDIT], ew, NULL);
             }
             break;
@@ -665,6 +737,15 @@ int edw_handle(App *a)
         case IDCMP_RAWKEY: {
             int page = qual & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT);
             long from = esel;
+            if (code >= 0x50 && code <= 0x52 && (qual & (IEQUALIFIER_LALT | IEQUALIFIER_RALT))) { ev_sel_cmd(a, code - 0x50); break; }  /* Alt+F1..F3 */
+            if (qual & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) {
+                /* Amiga+C / X / V / A, when they come as raw keys */
+                if (code == 0x33) changed |= ev_clip(a, 'c');
+                else if (code == 0x32) changed |= ev_clip(a, 'x');
+                else if (code == 0x34) changed |= ev_clip(a, 'v');
+                else if (code == 0x20) ev_sel_cmd(a, 3);
+                break;
+            }
             if (code == 0x4C) { ev_select(a, esel - (page ? erows : 1), 1); mon_move(a, from, esel, 0); }        /* up */
             else if (code == 0x4D) { ev_select(a, esel + (page ? erows : 1), 1); mon_move(a, from, esel, !page); } /* down */
             else if (code == 0x46) changed |= ev_delete(a);                       /* Del */
@@ -677,7 +758,14 @@ int edw_handle(App *a)
             mon_off();
             break;
         case IDCMP_VANILLAKEY:
-            if (code == 13) ActivateGadget(eg[E_EDIT], ew, NULL);
+            if (qual & (IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND)) {
+                int c = code | 0x20;
+                if (c == 'a') ev_sel_cmd(a, 3);
+                else changed |= ev_clip(a, c);
+            }
+            else if (code == 3 || code == 24 || code == 22) changed |= ev_clip(a, code == 3 ? 'c' : code == 24 ? 'x' : 'v');  /* Ctrl+C / X / V */
+            else if (code == 1) ev_sel_cmd(a, 3);                                   /* Ctrl+A */
+            else if (code == 13) ActivateGadget(eg[E_EDIT], ew, NULL);
             else if ((code == 'l' || code == 'L' || code == 12) && esel >= 0 && esel < (long)enum_ev(a)) {
                 /* Move Location (XGworks: Ctrl+L): the song position to the event */
                 a->locate_us = (long)xg_tick_us(&a->song, a->ed.trk[etrk].ev[emap[esel]].tick);
