@@ -551,7 +551,13 @@ XGworks' XG Editor: Setup menu of the Track View - @{b}XG Editor...@{ub} (Amiga+
 It shows the XG parameters of a tone generator as XGworks' XGEditor.dll
 does, from XGworks' own tables: copy the folder @{b}XGEditor@{ub} of your
 XGworks V4.0 XG4 folder (xgeditor.ini and the .tbl files) into XG4 next to
-XGWorksLite. Nothing of them is built in.
+XGWorksLite, so that @{b}XG4/XGEditor/xgeditor.ini@{ub} is there. Nothing of them
+is built in. Only xgeditor.ini and the .tbl files are read (about 2 MB); the
+.mid, .bmp and *_VceList.ini files of that folder are not needed. To save
+room copy xgeditor.ini and just your tone generator's table - its
+"prmfile=" line in xgeditor.ini names it (MU1000, the default model:
+MU2000.tbl; MU128: MU128.tbl; MU100: MU100.tbl; MU50: MU50.tbl). Without
+the folder the XG Editor says so and stays empty.
 
   @{b}Model@{ub}    the tone generator (xgeditor.ini's list; MU1000 by default):
            its parameters, ranges and effect types

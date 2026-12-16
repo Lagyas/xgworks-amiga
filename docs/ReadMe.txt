@@ -142,6 +142,15 @@ XGWorksLite - the window
   midi-file-editor.html in XG4. The Event List shows the sounds of program changes and
   the drums of drum notes; the Drum editor names its rows after the kit.
 
+  XG Editor: copy the folder XGEditor of your XGworks V4.0 XG4 folder into
+  XG4 next to XGWorksLite, so that XG4/XGEditor/xgeditor.ini is there. Only
+  xgeditor.ini and the .tbl files are read (about 2 MB); the .mid, .bmp and
+  *_VceList.ini files of that folder are not needed. To save room copy
+  xgeditor.ini and just the table of your tone generator: its "prmfile="
+  line in xgeditor.ini names it (MU1000, the default model: MU2000.tbl;
+  MU128: MU128.tbl; MU100: MU100.tbl; MU80: MU80.tbl; MU50: MU50.tbl).
+  Without the folder the XG Editor says so and stays empty.
+
   With MUI installed the window is an MUI window; otherwise (or with CLASSIC)
   the classic GadTools window, which needs nothing extra. Keys in the classic
   window: P or Space = play, S = stop, Esc = quit.
